@@ -130,7 +130,7 @@ impl Frame<'_> {
                 );
             }
             if x > w - 46. && ay.abs() < 15. {
-                let offset = x - w + if h >= 106. { 41. } else { 35. };
+                let offset = x - w + if h >= 90. { 41. } else { 35. };
                 let i = (offset / 4.).round() as i32;
                 if (0..6).contains(&i) {
                     let heights = if self.playing {
@@ -195,7 +195,7 @@ impl Frame<'_> {
                     );
                 }
             }
-            let edge = rounded(x - w / 2., y - h / 2., w / 2., h / 2., (h / 2.).min(26.));
+            let edge = rounded(x - w / 2., y - h / 2., w / 2., h / 2., (h / 2.).min(28.));
             c = mix(
                 c,
                 [255., 241., 237.],
@@ -233,7 +233,7 @@ mod tests {
     #[test]
     fn edges() {
         for step in 0..=12 {
-            let (width, height) = crate::dimensions(step);
+            let (width, height) = crate::dimensions(step * 20);
             let f = Frame {
                 width,
                 height,

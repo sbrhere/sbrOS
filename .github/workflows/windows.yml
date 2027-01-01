@@ -2,41 +2,60 @@ name: Windows desktop
 on:
   push:
     branches: [main]
-    tags: ['v*']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   windows:
     runs-on: windows-latest
+    outputs:
+      release: ${{ steps.stable.outputs.release }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 2
       - run: cargo test --locked
       - run: cargo build --release --locked
+      - name: Verify Win32 window
+        shell: pwsh
+        run: |
+          Add-Type -Name Check -Namespace Native -MemberDefinition '[DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string cls, string title);'
+          $p = Start-Process -FilePath .\target\release\simo-island.exe -PassThru
+          try {
+            Start-Sleep -Seconds 4
+            if ($p.HasExited -or [Native.Check]::FindWindow("SimoIsland.WinOS.1", "Simo Island") -eq [IntPtr]::Zero) { throw "No island window" }
+          } finally { if (!$p.HasExited) { $p.Kill(); $p.WaitForExit() } }
       - uses: actions/upload-artifact@v4
         with:
           name: SimoIsland
           path: target/release/simo-island.exe
           if-no-files-found: error
+      - id: stable
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        shell: pwsh
+        run: |
+          $files = git diff --name-only HEAD^ HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Missing parent' }
+          if ($files -contains 'STABLE') {
+            $version = (cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json).packages[0].version
+            if ((Get-Content -Raw STABLE).Trim() -cne $version -or $version -notmatch '^\d+\.\d+\.\d+$') { throw 'Unexpected version' }
+            "release=v$version" >> $env:GITHUB_OUTPUT
+          }
   publish:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: needs.windows.outputs.release != ''
     needs: windows
     runs-on: windows-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           name: SimoIsland
       - shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.windows.outputs.release }}
         run: |
-          $version = (cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json).packages[0].version
-          if ($env:GITHUB_REF_NAME -cne "v$version" -or $version -notmatch '^\d+\.\d+\.\d+$') { throw "Unexpected version" }
-          gh release create "$env:GITHUB_REF_NAME" simo-island.exe --verify-tag --generate-notes
+          if ($env:TAG -notmatch '^v\d+\.\d+\.\d+$') { throw 'Invalid tag' }
+          gh release create "$env:TAG" simo-island.exe --repo "$env:GITHUB_REPOSITORY" --target "$env:GITHUB_SHA" --generate-notes

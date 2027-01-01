@@ -6,8 +6,15 @@ mod island;
 #[cfg(windows)]
 mod media;
 #[cfg(windows)]
+mod net;
+#[cfg(any(windows, test))]
+mod release;
+#[cfg(windows)]
+mod update;
+#[cfg(windows)]
 fn main() {
-    island::run()
+    island::run();
+    update::install();
 }
 #[cfg(not(windows))]
 fn main() {
@@ -33,7 +40,7 @@ fn hit(open: bool, x: i32, y: i32) -> Action {
     }
 }
 fn dimensions(step: i32) -> (i32, i32) {
-    let t = step.clamp(0, 12) as f32 / 12.;
+    let t = step.clamp(0, 240) as f32 / 240.;
     let f = t * t * (3. - 2. * t);
     (
         224 + 2 * (80. * f).round() as i32,
@@ -60,8 +67,8 @@ mod tests {
     #[test]
     fn sizes() {
         assert_eq!(dimensions(0), (224, 38));
-        assert_eq!(dimensions(12), (384, 160));
-        for i in 1..=12 {
+        assert_eq!(dimensions(240), (384, 160));
+        for i in 1..=240 {
             assert!(dimensions(i).0 >= dimensions(i - 1).0);
             assert_eq!(dimensions(i).0 % 2, 0)
         }

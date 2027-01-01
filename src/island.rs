@@ -1,4 +1,6 @@
-use crate::{hit, media, Action};
+use crate::{hit, media, update, Action};
+use std::{cell::Cell, time::Instant};
+thread_local! {static LAST:Cell<Option<Instant>>=const{Cell::new(None)};}
 use std::{
     mem::zeroed,
     ptr::null_mut,
@@ -22,7 +24,7 @@ static STEP: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0)
 static OPEN: AtomicBool = AtomicBool::new(false);
 static BUS: OnceLock<Sender<media::Event>> = OnceLock::new();
 const PAPER: u32 = 0xeef5fa;
-const MUTED: u32 = 0xc5c3cf;
+const MUTED: u32 = 0xd2cedb;
 
 pub fn run() {
     unsafe {
@@ -62,6 +64,7 @@ pub fn run() {
             return;
         }
         resize(h, true);
+        SetTimer(h, 4, 10000, None);
         let _ = BUS.set(media::start(h as usize));
         let mut t = zeroed();
         GetLocalTime(&mut t);
@@ -105,13 +108,22 @@ unsafe fn resize(h: HWND, center: bool) {
 }
 unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match msg {
+        update::DONE => update::finish(h, wp, lp != 0),
+        WM_TIMER if wp == 4 => {
+            SetTimer(h, 4, 3600000, None);
+            update::request(h, false);
+        }
         WM_APP_CENTER => resize(h, true),
         WM_PAINT => paint(h),
         WM_ERASEBKGND => return 1,
         WM_TIMER if wp == 2 => {
-            let goal = if OPEN.load(Relaxed) { 12 } else { 0 };
+            let goal = if OPEN.load(Relaxed) { 240 } else { 0 };
             let old = STEP.load(Relaxed);
-            let next = old + (goal - old).signum();
+            let now = Instant::now();
+            let dt = LAST.with(|last| last.replace(Some(now))).map_or(16, |t| {
+                now.duration_since(t).as_millis().clamp(1, 48) as i32
+            });
+            let next = old + (goal - old).clamp(-dt, dt);
             STEP.store(next, Relaxed);
             resize(h, false);
             if next == goal {
@@ -142,7 +154,8 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
                 match hit(OPEN.load(Relaxed), x, y) {
                     Action::Toggle => {
                         OPEN.fetch_xor(true, Relaxed);
-                        SetTimer(h, 2, 15, None);
+                        LAST.with(|t| t.set(Some(Instant::now())));
+                        SetTimer(h, 2, 12, None);
                     }
 
                     a => {
@@ -156,6 +169,26 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
         WM_RBUTTONUP => {
             let menu = CreatePopupMenu();
             AppendMenuW(menu, MF_STRING, 1, w!("Recenter"));
+            AppendMenuW(
+                menu,
+                MF_STRING | if update::startup() { MF_CHECKED } else { 0 },
+                3,
+                w!("Start with Windows"),
+            );
+            AppendMenuW(menu, MF_SEPARATOR, 0, null_mut());
+            AppendMenuW(
+                menu,
+                MF_STRING | if update::enabled() { MF_CHECKED } else { 0 },
+                4,
+                w!("Automatic updates"),
+            );
+            AppendMenuW(menu, MF_STRING, 5, w!("Check for updates…"));
+            AppendMenuW(menu, MF_SEPARATOR, 0, null_mut());
+            let version: Vec<u16> = concat!("Simo Island   ·   ", env!("CARGO_PKG_VERSION"))
+                .encode_utf16()
+                .chain([0])
+                .collect();
+            AppendMenuW(menu, MF_STRING | MF_GRAYED, 6, version.as_ptr());
             AppendMenuW(menu, MF_STRING, 2, w!("Exit"));
             let mut p = zeroed();
             GetCursorPos(&mut p);
@@ -170,14 +203,20 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
                 null_mut(),
             );
             DestroyMenu(menu);
-            if cmd == 1 {
+            if cmd == 3 {
+                update::toggle_startup()
+            } else if cmd == 4 {
+                update::toggle()
+            } else if cmd == 5 {
+                update::request(h, true)
+            } else if cmd == 1 {
                 resize(h, true)
             } else if cmd == 2 {
                 DestroyWindow(h);
             }
         }
         WM_DESTROY => {
-            for id in 1..=3 {
+            for id in 1..=4 {
                 KillTimer(h, id);
             }
             PostQuitMessage(0);
@@ -193,7 +232,7 @@ unsafe fn label(dc: HDC, s: &str, x: i32, y: i32, width: i32, size: i32, color: 
         0,
         0,
         0,
-        if size >= 15 { 600 } else { 400 },
+        if size >= 15 { 700 } else { 600 },
         0,
         0,
         0,
@@ -289,9 +328,9 @@ unsafe fn paint(h: HWND) {
         None => (clock.as_str(), "Waiting for playback", false),
     };
 
-    let step = STEP.load(Relaxed);
+    let step = ((wd - 224) * 12 + 80) / 160;
 
-    let big = ht >= 106;
+    let big = ht >= 90;
     let side = 24 + step * 3;
     let left = 7 + step;
     let top = 7 + step * 2 / 3;
@@ -339,7 +378,7 @@ unsafe fn paint(h: HWND) {
             88,
             mid - 10,
             wd - 142,
-            if long { 15 } else { 16 },
+            if long { 15 } else { 17 },
             PAPER,
         );
         label(
@@ -348,7 +387,7 @@ unsafe fn paint(h: HWND) {
             88,
             mid + if long { 20 } else { 11 },
             wd - 142,
-            13,
+            14,
             MUTED,
         );
         if let Some((pos, total)) = timeline {
