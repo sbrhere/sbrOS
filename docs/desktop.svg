@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="320" viewBox="0 0 1200 320" role="img" aria-labelledby="title">
+<title id="title">sbrOS • Windows desktop shortcut guide</title>
+<defs>
+<linearGradient id="bg" x2="1" y2=".4"><stop stop-color="#101014"/><stop offset="1" stop-color="#241e20"/></linearGradient>
+<linearGradient id="key" x2="0" y2="1"><stop stop-color="#433938"/><stop offset="1" stop-color="#262326"/></linearGradient>
+<radialGradient id="light"><stop stop-color="#c47e51" stop-opacity=".26"/><stop offset="1" stop-color="#935438" stop-opacity="0"/></radialGradient>
+</defs>
+<rect width="1200" height="320" rx="22" fill="url(#bg)"/>
+<ellipse cx="882" cy="160" rx="314" ry="160" fill="url(#light)"/>
+<g font-family="Segoe UI,DejaVu Sans,sans-serif">
+<g fill="#f4bc90"><path d="M62 76l14-24h11L73 76zm17 0 14-24h11L90 76z"/><text x="124" y="70" font-size="15" letter-spacing="3">WINDOWS  /  X64</text></g>
+<text x="55" y="194" font-size="106" font-weight="bold" letter-spacing="-6" fill="#f8f5ef">sbr<tspan fill="#f4bc90">OS</tspan></text>
+<text x="64" y="257" font-size="23" fill="#ccc5c0">Menu bar, Dock and Control Center</text>
+<g fill="url(#key)" stroke="#846558" stroke-width="1.5">
+<rect x="645" y="97" width="128" height="94" rx="16"/><rect x="816" y="97" width="118" height="94" rx="16"/><rect x="977" y="97" width="108" height="94" rx="16"/></g>
+<g font-size="32" text-anchor="middle" fill="#fff5ee"><text x="709" y="155">Ctrl</text><text x="875" y="155">Alt</text><text x="1031" y="155">W</text>
+<g fill="#e2aa87" font-size="23"><text x="795" y="151">+</text><text x="956" y="151">+</text></g>
+<text x="865" y="238" font-size="18" fill="#dfd3ca" letter-spacing="1">Show or hide the Dock</text></g>
+</g></svg>

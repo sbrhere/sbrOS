@@ -30,7 +30,13 @@ jobs:
             [Desktop.Win]::PostMessage($bar,16,0,0)
             if (!$p.WaitForExit(5000) -or $p.ExitCode -ne 0) {throw "Exit failed"}
           } finally {if (!$p.HasExited) {$p.Kill()}}
+      - name: Package portable desktop
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path bundle
+          Copy-Item -Path target/release/sbrOS.exe, LICENSE, THIRD-PARTY-NOTICES.txt, docs/guide.md -Destination bundle
       - uses: actions/upload-artifact@v4
         with:
           name: sbrOS-x64
-          path: target/release/sbrOS.exe
+          if-no-files-found: error
+          path: bundle/
