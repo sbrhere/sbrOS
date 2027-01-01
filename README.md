@@ -2,6 +2,10 @@
 
 An experimental Rust + Win32 media island for Windows 10 (1809+) and Windows 11 x64. A small dark pill with warm amber accents, drawn with GDI. No WebView, network access, startup registration or taskbar replacement.
 
+## 0.2 · Now Playing
+
+Exit the previous version via right-click → Exit before launching this build. Compact cover and title expand into a 384 × 160 panel. Playback artwork and elapsed / total time depend on what the active Windows player shares. The progress strip is read-only. The meter is a status icon. Click the header to collapse.
+
 ## التجربة
 
 شغّل **simo-island.exe**. كيبقى فوق النوافذ. ملي ما كاينش مشغّل متوافق كيبان الوقت. شغّل الموسيقى وكليك على الجزيرة باش يبان اسم الفنان وأزرار التحكم. جرّها بالماوس باش تحرّكها. كليك يمين واختار **Recenter** باش ترجع للوسط أو **Exit** باش تسدّها.
@@ -24,4 +28,4 @@ The portable executable is `target\release\simo-island.exe`. Build tools are not
 3. Switch players and close them. Windows may retain a paused session. Check the clock returns once the session is gone.
 4. Check CPU and memory in Task Manager at idle and during playback for a minute each. Right-click → Exit and confirm the process closes.
 
-Media updates come from Windows session events on a worker thread. The clock ticks once per minute. The UI thread waits for messages. Unit tests cover button hit areas only. Hardware performance, DPI scaling and player compatibility need testing. This preview has no album art, animated transitions, fullscreen detection, dock, widgets or quick panel yet.
+Media updates come from Windows session events on a worker thread. The clock ticks once per minute. The UI thread waits for messages. Unit tests cover button hit areas and transition geometry. Hardware performance, DPI scaling and player compatibility need testing. This preview has no fullscreen detection, dock, widgets or quick panel yet.

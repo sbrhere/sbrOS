@@ -18,12 +18,13 @@ use windows_sys::{
         UI::{HiDpi::*, WindowsAndMessaging::*},
     },
 };
+static STEP: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
 static OPEN: AtomicBool = AtomicBool::new(false);
 static BUS: OnceLock<Sender<media::Event>> = OnceLock::new();
-const INK: u32 = 0x151210;
+const INK: u32 = 0x100e0e;
 const PAPER: u32 = 0xeef5fa;
-const ACCENT: u32 = 0x8abcf6;
-const MUTED: u32 = 0xaaa29f;
+const ACCENT: u32 = 0xabceff;
+const MUTED: u32 = 0xb2adab;
 
 pub fn run() {
     unsafe {
@@ -80,11 +81,7 @@ pub fn run() {
     }
 }
 unsafe fn resize(h: HWND, center: bool) {
-    let (width, height) = if OPEN.load(Relaxed) {
-        (338, 120)
-    } else {
-        (216, 36)
-    };
+    let (width, height) = crate::dimensions(STEP.load(Relaxed));
     let mut r = zeroed();
     GetWindowRect(h, &mut r);
     let mut area: RECT = zeroed();
@@ -106,7 +103,7 @@ unsafe fn resize(h: HWND, center: bool) {
         height,
         SWP_SHOWWINDOW | SWP_NOACTIVATE,
     );
-    let region = CreateRoundRectRgn(0, 0, width + 1, height + 1, 36, 36);
+    let region = CreateRoundRectRgn(0, 0, width + 1, height + 1, height.min(52), height.min(52));
     if SetWindowRgn(h, region, 1) == 0 {
         DeleteObject(region);
     }
@@ -117,7 +114,24 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
         WM_APP_CENTER => resize(h, true),
         WM_PAINT => paint(h),
         WM_ERASEBKGND => return 1,
+        WM_TIMER if wp == 2 => {
+            let goal = if OPEN.load(Relaxed) { 12 } else { 0 };
+            let old = STEP.load(Relaxed);
+            let next = old + (goal - old).signum();
+            STEP.store(next, Relaxed);
+            resize(h, false);
+            if next == goal {
+                KillTimer(h, 2);
+                refresh_timer(h);
+            }
+        }
+        WM_TIMER if wp == 3 => {
+            InvalidateRect(h, null_mut(), 0);
+        }
         WM_TIMER | media::UPDATE => {
+            if msg == media::UPDATE {
+                refresh_timer(h);
+            }
             if msg == WM_TIMER {
                 SetTimer(h, 1, 60000, None);
             }
@@ -134,11 +148,9 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
                 match hit(OPEN.load(Relaxed), x, y) {
                     Action::Toggle => {
                         OPEN.fetch_xor(true, Relaxed);
-                        resize(h, false);
+                        SetTimer(h, 2, 15, None);
                     }
-                    Action::Exit => {
-                        DestroyWindow(h);
-                    }
+
                     a => {
                         if let Some(bus) = BUS.get() {
                             let _ = bus.send(media::Event::Control(a));
@@ -171,7 +183,9 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
             }
         }
         WM_DESTROY => {
-            KillTimer(h, 1);
+            for id in 1..=3 {
+                KillTimer(h, id);
+            }
             PostQuitMessage(0);
         }
         _ => return DefWindowProcW(h, msg, wp, lp),
@@ -205,12 +219,30 @@ unsafe fn label(dc: HDC, s: &str, x: i32, y: i32, width: i32, size: i32, color: 
         bottom: y + 16,
     };
     let mut buf: Vec<u16> = s.encode_utf16().collect();
+    if x == 88 && size == 15 {
+        rect.top = y - 20;
+        rect.bottom = y + 20;
+        DrawTextW(
+            dc,
+            buf.as_mut_ptr(),
+            buf.len() as i32,
+            &mut rect,
+            DT_WORDBREAK | DT_END_ELLIPSIS | DT_NOPREFIX | DT_EDITCONTROL,
+        );
+        SelectObject(dc, old);
+        DeleteObject(font);
+        return;
+    }
     DrawTextW(
         dc,
         buf.as_mut_ptr(),
         buf.len() as i32,
         &mut rect,
-        DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX | DT_CENTER,
+        DT_VCENTER
+            | DT_SINGLELINE
+            | DT_END_ELLIPSIS
+            | DT_NOPREFIX
+            | if x == 88 { DT_LEFT } else { DT_CENTER },
     );
     SelectObject(dc, old);
     DeleteObject(font);
@@ -233,8 +265,25 @@ unsafe fn paint(h: HWND) {
     SetBkMode(dc, TRANSPARENT as i32);
     SetDCBrushColor(dc, INK);
     Rectangle(dc, 0, 0, wd + 1, ht + 1);
-    let open = OPEN.load(Relaxed);
+
     let now = media::NOW.lock().unwrap();
+    // A quiet wash sampled from the cover, strongest at the left edge.
+    if let Some(p) = now.as_ref().and_then(|v| v.cover.as_ref()) {
+        let mut rgb = [0u32; 3];
+        for pixel in p.chunks_exact(4).step_by(32) {
+            for i in 0..3 {
+                rgb[i] += pixel[2 - i] as u32;
+            }
+        }
+        for x in 0..wd / 2 {
+            let mut shade = INK;
+            for (i, c) in rgb.iter().enumerate() {
+                shade += (c * (wd - 2 * x) as u32 / (288 * wd as u32 * 6)) << (8 * i);
+            }
+            SetDCBrushColor(dc, shade);
+            Rectangle(dc, x, 0, x + 2, ht + 1);
+        }
+    }
     let mut time = zeroed();
     GetLocalTime(&mut time);
     let clock = format!("{:02}:{:02}", time.wHour, time.wMinute);
@@ -250,61 +299,163 @@ unsafe fn paint(h: HWND) {
         ),
         None => (clock.as_str(), "Waiting for playback", false),
     };
-    for (i, n) in [7, 16, 11, 19, 8].iter().enumerate() {
-        let height = if playing { *n } else { [4, 8, 12, 8, 4][i] };
+
+    let step = STEP.load(Relaxed);
+    let cx = wd / 2;
+    let big = ht >= 106;
+    let side = 24 + step * 3;
+    let left = 7 + step;
+    let top = 7 + step * 2 / 3;
+    let radius = side / 3;
+    let clip = CreateRoundRectRgn(left, top, left + side + 1, top + side + 1, radius, radius);
+    SelectClipRgn(dc, clip);
+    if let Some(pixels) = now.as_ref().and_then(|v| v.cover.as_ref()) {
+        let mut info: BITMAPINFO = zeroed();
+        info.bmiHeader = BITMAPINFOHEADER {
+            biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: 96,
+            biHeight: -96,
+            biPlanes: 1,
+            biBitCount: 32,
+            ..zeroed()
+        };
+        SetStretchBltMode(dc, HALFTONE);
+        SetBrushOrgEx(dc, 0, 0, null_mut());
+        StretchDIBits(
+            dc,
+            left,
+            top,
+            side,
+            side,
+            0,
+            0,
+            96,
+            96,
+            pixels.as_ptr() as _,
+            &info,
+            DIB_RGB_COLORS,
+            SRCCOPY,
+        );
+    } else {
+        for j in 0..side {
+            let v = (side - j) as u32;
+            SetDCBrushColor(dc, 0x25151c + v * 0x010204);
+            Rectangle(dc, left, top + j, left + side + 1, top + j + 2);
+        }
+        label(dc, "♫", left, top + side / 2, side, side / 2 + 4, PAPER);
+    }
+    SelectClipRgn(dc, null_mut());
+    DeleteObject(clip);
+    let mid = top + side / 2;
+    for (i, n) in [6, 12, 19, 10, 15, 7].iter().enumerate() {
+        let len = if playing { *n } else { 4 };
         pill(
             dc,
-            14 + i as i32 * 5,
-            if open { 30 } else { 18 } - height / 2,
+            wd - 35 - i32::from(big) * 6 + i as i32 * 4,
+            mid - len / 2,
             3,
-            height,
-            ACCENT,
+            len,
+            if playing { ACCENT } else { MUTED },
         );
     }
-    if open {
-        label(dc, title, 46, 22, 246, 17, PAPER);
-        label(dc, subtitle, 46, 45, 246, 13, MUTED);
-        label(dc, "×", 295, 21, 34, 20, MUTED);
-        let color = if now.is_some() { ACCENT } else { 0x453e3a };
-        pill(dc, 148, 67, 43, 43, color);
-        for (x, dir) in [(111, -1), (227, 1)] {
-            SetDCBrushColor(dc, if now.is_some() { PAPER } else { MUTED });
-            let points = [
-                POINT {
-                    x: x + dir * 6,
-                    y: 88,
-                },
-                POINT {
-                    x: x - dir * 5,
-                    y: 81,
-                },
-                POINT {
-                    x: x - dir * 5,
-                    y: 95,
-                },
-            ];
-            Polygon(dc, points.as_ptr(), 3);
-            Rectangle(dc, x + dir * 7 - 1, 81, x + dir * 7 + 2, 96);
-        }
-        SetDCBrushColor(dc, INK);
-        if playing {
-            Rectangle(dc, 163, 81, 168, 97);
-            Rectangle(dc, 171, 81, 176, 97);
+    if !big {
+        label(
+            dc,
+            title,
+            left + side + 5,
+            mid,
+            wd - left - side - 46,
+            14,
+            PAPER,
+        );
+    } else {
+        let long = title.chars().count() > 27;
+        label(
+            dc,
+            title,
+            88,
+            mid - 10,
+            wd - 142,
+            if long { 15 } else { 16 },
+            PAPER,
+        );
+        label(
+            dc,
+            subtitle,
+            88,
+            mid + if long { 20 } else { 11 },
+            wd - 142,
+            13,
+            MUTED,
+        );
+        let timeline = now.as_ref().and_then(|v| v.timeline);
+        if let Some((position, total, stamp)) = timeline {
+            let pos = (position
+                + if playing {
+                    stamp.elapsed().as_secs()
+                } else {
+                    0
+                })
+            .min(total);
+            let time = |t: u64| format!("{}:{:02}", t / 60, t % 60);
+            label(dc, &time(pos), 11, 91, 48, 12, MUTED);
+            label(dc, &time(total), wd - 59, 91, 48, 12, MUTED);
+            pill(dc, 63, 89, wd - 126, 5, 0x3d3939);
+            let fill = ((wd - 126) as u64 * pos / total) as i32;
+            if fill > 0 {
+                pill(dc, 63, 89, fill, 5, PAPER);
+            }
         } else {
+            pill(dc, 20, 90, wd - 40, 2, 0x302d2d);
+        }
+        let color = if now.is_some() { PAPER } else { 0x666263 };
+        let y = 125;
+        for (x, d) in [(cx - 62, -1), (cx + 62, 1)] {
+            SetDCBrushColor(dc, color);
+            for off in [-5, 5] {
+                let a = x + off;
+                Polygon(
+                    dc,
+                    [
+                        POINT { x: a + 6 * d, y },
+                        POINT {
+                            x: a - 5 * d,
+                            y: y - 7,
+                        },
+                        POINT {
+                            x: a - 5 * d,
+                            y: y + 7,
+                        },
+                    ]
+                    .as_ptr(),
+                    3,
+                );
+            }
+        }
+        pill(dc, cx - 21, y - 21, 43, 43, color);
+        if playing {
+            for x in [cx - 6, cx + 2] {
+                pill(dc, x, y - 8, 6, 17, INK);
+            }
+        } else {
+            SetDCBrushColor(dc, INK);
             Polygon(
                 dc,
                 [
-                    POINT { x: 165, y: 80 },
-                    POINT { x: 165, y: 96 },
-                    POINT { x: 178, y: 88 },
+                    POINT {
+                        x: cx - 5,
+                        y: y - 9,
+                    },
+                    POINT {
+                        x: cx - 5,
+                        y: y + 9,
+                    },
+                    POINT { x: cx + 10, y },
                 ]
                 .as_ptr(),
                 3,
             );
         }
-    } else {
-        label(dc, title, 43, 18, 144, 14, PAPER);
-        pill(dc, 194, 15, 6, 6, if playing { ACCENT } else { MUTED });
     }
     drop(now);
     BitBlt(out, 0, 0, wd, ht, dc, 0, 0, SRCCOPY);
@@ -312,4 +463,18 @@ unsafe fn paint(h: HWND) {
     DeleteObject(bmp);
     DeleteDC(dc);
     EndPaint(h, &ps);
+}
+
+unsafe fn refresh_timer(h: HWND) {
+    let ticking = OPEN.load(Relaxed)
+        && media::NOW
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_some_and(|t| t.playing && t.timeline.is_some());
+    if ticking {
+        SetTimer(h, 3, 1000, None);
+    } else {
+        KillTimer(h, 3);
+    }
 }

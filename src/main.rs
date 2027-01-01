@@ -18,19 +18,25 @@ enum Action {
     Prev,
     Play,
     Next,
-    Exit,
 }
 fn hit(open: bool, x: i32, y: i32) -> Action {
     if !open {
         return Action::Toggle;
     }
     match (x, y) {
-        (295.., 0..=44) => Action::Exit,
-        (88..=137, 65..=111) => Action::Prev,
-        (145..=193, 65..=111) => Action::Play,
-        (201..=250, 65..=111) => Action::Next,
+        (102..=157, 101..=149) => Action::Prev,
+        (164..=220, 101..=149) => Action::Play,
+        (227..=282, 101..=149) => Action::Next,
         _ => Action::Toggle,
     }
+}
+fn dimensions(step: i32) -> (i32, i32) {
+    let t = step.clamp(0, 12) as f32 / 12.;
+    let f = t * t * (3. - 2. * t);
+    (
+        224 + 2 * (80. * f).round() as i32,
+        38 + (122. * f).round() as i32,
+    )
 }
 #[cfg(test)]
 mod tests {
@@ -42,16 +48,25 @@ mod tests {
     #[test]
     fn controls() {
         for (x, a) in [
-            (110, Action::Prev),
-            (169, Action::Play),
-            (225, Action::Next),
+            (130, Action::Prev),
+            (192, Action::Play),
+            (254, Action::Next),
         ] {
-            assert_eq!(hit(true, x, 88), a)
+            assert_eq!(hit(true, x, 125), a)
+        }
+    }
+    #[test]
+    fn sizes() {
+        assert_eq!(dimensions(0), (224, 38));
+        assert_eq!(dimensions(12), (384, 160));
+        for i in 1..=12 {
+            assert!(dimensions(i).0 >= dimensions(i - 1).0);
+            assert_eq!(dimensions(i).0 % 2, 0)
         }
     }
     #[test]
     fn dismiss() {
-        assert_eq!(hit(true, 312, 21), Action::Exit);
+        assert_eq!(hit(true, 312, 21), Action::Toggle);
         assert_eq!(hit(true, 32, 28), Action::Toggle)
     }
 }
