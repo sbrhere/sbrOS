@@ -1,107 +1,36 @@
-name: Windows desktop
-on:
-  push:
-    branches: [main]
-  workflow_dispatch:
+name: windOS Windows x64
+on: [push, workflow_dispatch]
 permissions:
   contents: read
 jobs:
-  windows:
+  check:
     runs-on: windows-latest
-    outputs:
-      release: ${{ steps.stable.outputs.release }}
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          fetch-depth: 2
+      - run: cargo fmt --check
       - run: cargo test --locked
-      - run: cargo build --release --locked
-      - name: Verify Win32 window
+      - run: cargo build --locked --release
+      - name: Smoke test the bar, dock and control panel
         shell: pwsh
         run: |
-          Add-Type -Name Check -Namespace Native -MemberDefinition '[DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string cls, string title); [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr wp, IntPtr lp); [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, out RECT rect); public struct RECT { public int x,y,w,h; }'
-          $p = Start-Process -FilePath .\target\release\simo-island.exe -PassThru
+          Add-Type -Name Win -Namespace Desktop -MemberDefinition '[DllImport("user32.dll",CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string c,string t); [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h,uint m,IntPtr w,IntPtr l); [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);'
+          $p = Start-Process .\target\release\windos.exe -PassThru
           try {
-            Start-Sleep -Seconds 4
-            if ($p.HasExited -or [Native.Check]::FindWindow("SimoIsland.WinOS.1", "Simo Island") -eq [IntPtr]::Zero) { throw "No island window" }
-            $hwnd = [Native.Check]::FindWindow("SimoIsland.WinOS.1", "Simo Island")
-            foreach ($height in @(318,160)) {
-              if (![Native.Check]::PostMessage($hwnd,273,7,0)) { throw 'Cannot open menu' }
-              $rect = New-Object 'Native.Check+RECT'
-              for ($i=0; $i -lt 30; $i++) {
-                Start-Sleep -Milliseconds 100
-                if ([Native.Check]::GetClientRect($hwnd,[ref]$rect) -and $rect.h -eq $height) { break }
-              }
-              if ($p.HasExited -or $rect.h -ne $height -or $rect.w -ne 384) { throw "Unexpected panel size $($rect.w) x $($rect.h)" }
-            }
-            foreach ($open in @($true, $false)) {
-              if (![Native.Check]::PostMessage($hwnd,273,8,0)) { throw 'Dock command failed' }
-              Start-Sleep -Milliseconds 500
-              $dock = [Native.Check]::FindWindow("windOS.Launcher", "windOS Dock")
-              if ($p.HasExited -or (($dock -ne [IntPtr]::Zero) -ne $open)) { throw 'Dock visibility mismatch' }
-            }
-          } finally { if (!$p.HasExited) { $p.Kill(); $p.WaitForExit() } }
-      - name: Compare idle Windows memory against 0.4.0
-        id: memory
-        shell: pwsh
-        continue-on-error: true
-        run: |
-          $old = Join-Path $env:RUNNER_TEMP "previous.exe"
-          Invoke-WebRequest 'https://github.com/sbrhere/windOS/releases/download/v0.4.0/simo-island.exe' -OutFile $old
-          if ((Get-FileHash $old).Hash -ine '06a148fbf32c8e41825e80818b8b4aa7b571c5007fb4d410b2f786d1cc31c636') { throw 'Unexpected baseline' }
-          function Measure-Island($file) {
-            $proc = Start-Process -FilePath $file -PassThru
-            try {
-              Start-Sleep -Seconds 4
-              $proc.Refresh()
-              if ($proc.HasExited) { throw 'Not running' }
-              return @([int]($proc.WorkingSet64 / 1KB), [int]($proc.PrivateMemorySize64 / 1KB))
-            } finally { if (!$proc.HasExited) { $proc.Kill(); $proc.WaitForExit() } }
-          }
-          $new = (Resolve-Path .\target\release\simo-island.exe).Path
-          $a = Measure-Island $old
-          $b = Measure-Island $new
-          $metrics = "KiB-working-$($a[0])-$($b[0])-private-$($a[1])-$($b[1])"
-          Write-Output $metrics
-          "result=$metrics" >> $env:GITHUB_OUTPUT
-          $metrics | Set-Content memory.txt
-      - uses: actions/upload-artifact@v4
-        if: steps.memory.outputs.result != ''
-        with:
-          name: ${{ steps.memory.outputs.result }}
-          path: memory.txt
-          retention-days: 3
+            Start-Sleep -Seconds 3
+            $bar = [Desktop.Win]::FindWindow("windOS.Desktop.1","windOS")
+            $dock = [Desktop.Win]::FindWindow("windOS.Desktop.1","windOS Dock")
+            $panel = [Desktop.Win]::FindWindow("windOS.Desktop.1","windOS Controls")
+            if ($p.HasExited -or ![Desktop.Win]::IsWindowVisible($bar) -or ![Desktop.Win]::IsWindowVisible($dock) -or !$panel.ToInt64()) {throw "Window startup failed"}
+            [Desktop.Win]::PostMessage($bar,786,1,0)
+            Start-Sleep -Milliseconds 500
+            if ([Desktop.Win]::IsWindowVisible($dock)) {throw "Dock toggle failed"}
+            [Desktop.Win]::PostMessage($bar,16,0,0)
+            if (!$p.WaitForExit(5000) -or $p.ExitCode -ne 0) {throw "Exit failed"}
+          } finally {if (!$p.HasExited) {$p.Kill()}}
       - uses: actions/upload-artifact@v4
         with:
-          name: SimoIsland
-          path: target/release/simo-island.exe
-          if-no-files-found: error
-      - id: stable
-        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-        shell: pwsh
-        run: |
-          $files = git diff --name-only HEAD^ HEAD
-          if ($LASTEXITCODE -ne 0) { throw 'Missing parent' }
-          if ($files -contains 'STABLE') {
-            $version = (cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json).packages[0].version
-            if ((Get-Content -Raw STABLE).Trim() -cne $version -or $version -notmatch '^\d+\.\d+\.\d+$') { throw 'Unexpected version' }
-            "release=v$version" >> $env:GITHUB_OUTPUT
-          }
-  publish:
-    if: needs.windows.outputs.release != ''
-    needs: windows
-    runs-on: windows-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: SimoIsland
-      - shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.windows.outputs.release }}
-        run: |
-          if ($env:TAG -notmatch '^v\d+\.\d+\.\d+$') { throw 'Invalid tag' }
-          gh release create "$env:TAG" simo-island.exe --repo "$env:GITHUB_REPOSITORY" --target "$env:GITHUB_SHA" --generate-notes
+          name: windOS-x64
+          path: target/release/windos.exe
