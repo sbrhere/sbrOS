@@ -1,0 +1,48 @@
+name: Test published upgrade
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/update-test.yml']
+permissions:
+  contents: read
+jobs:
+  upgrade:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build an older test client in this disposable workspace
+        shell: pwsh
+        run: |
+          $file = "src/update.rs"
+          (Get-Content $file -Raw).Replace('env!("CARGO_PKG_VERSION")','"0.0.1"') | Set-Content $file
+          cargo build --locked --release
+      - name: Verify update, restart and previous version
+        shell: pwsh
+        run: |
+          $r = Invoke-RestMethod 'https://api.github.com/repos/sbrhere/windOS/releases/latest'
+          $asset = $r.assets | Where-Object name -eq simo-island.exe
+          $dir = Join-Path $env:RUNNER_TEMP "island-test"
+          New-Item -ItemType Directory -Path $dir | Out-Null
+          $env:LOCALAPPDATA = $dir
+          $exe = Join-Path $dir "simo-island.exe"
+          Copy-Item target/release/simo-island.exe $exe
+          $before = (Get-FileHash $exe).Hash
+          $p = Start-Process -FilePath $exe -PassThru
+          try {
+            if (!$p.WaitForExit(80000)) { throw 'Old process did not complete update' }
+            Start-Sleep -Seconds 3
+            $hash = (Get-FileHash $exe).Hash
+            if ("sha256:$hash" -ine $asset.digest) { throw 'New file does not match GitHub' }
+            $backup = Join-Path $dir 'simo-island.v0.0.1.previous.exe'
+            if ((Get-FileHash $backup).Hash -ne $before) { throw 'Incorrect previous copy' }
+            $running = Get-Process -Name simo-island | Where-Object Path -eq $exe
+            if (!$running -or $running.Id -eq $p.Id) { throw 'Missing restarted app' }
+            Write-Output "Verified $($r.tag_name), backup and new PID $($running.Id)"
+          } finally {
+            Get-ChildItem $dir -Recurse
+            Get-Process -Name simo-island -ErrorAction SilentlyContinue | Where-Object Path -eq $exe | Stop-Process
+          }
