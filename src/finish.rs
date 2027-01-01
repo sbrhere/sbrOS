@@ -76,6 +76,7 @@ pub struct Frame<'a> {
     pub height: i32,
     pub step: i32,
     pub art: Option<&'a [u8]>,
+    pub volume: Option<(u8, bool)>,
     pub playing: bool,
     pub active: bool,
     pub progress: Option<f32>,
@@ -195,6 +196,56 @@ impl Frame<'_> {
                     );
                 }
             }
+            if h >= 150. && (x - 340.).abs() < 21. && (y - 125.).abs() < 21. {
+                let open = h > 160.;
+                let a = if open { accent } else { fg };
+                c = mix(
+                    c,
+                    a,
+                    0.13 * rounded(x - 340., y - 125., 20., 18., 12.).clamp(0., 1.),
+                );
+                for (row, d) in [(-5., 4.), (5., -4.)] {
+                    let v = y - 125. - row;
+                    c = mix(c, a, rounded(x - 340., v, 10., 1., 1.));
+                    c = mix(c, a, circle(x - 340. - d, v, 3.));
+                }
+            }
+            if y > 155. {
+                if y < 157. && x > 20. && x < 364. {
+                    c = mix(c, [255.; 3], 0.09);
+                }
+                if (y - 226.).abs() < 30. {
+                    let col = ((x - 72.) / 120.).round().clamp(0., 2.);
+                    let dx = x - 72. - col * 120.;
+                    let tile = rounded(dx, y - 226., 56., 28., 15.);
+                    c = mix(c, [235., 220., 226.], 0.085 * tile.clamp(0., 1.));
+                    c = mix(c, [255.; 3], 0.07 * (1. - (tile - 0.8).abs()).clamp(0., 1.));
+                }
+                if (y - 285.).abs() < 22. {
+                    let muted = self.volume.is_some_and(|v| v.1);
+                    c = mix(
+                        c,
+                        accent,
+                        circle(x - 37., y - 285., 19.).clamp(0., 1.)
+                            * if muted { 0.28 } else { 0.10 },
+                    );
+                    c = mix(
+                        c,
+                        [70., 64., 72.],
+                        rounded(x - 186., y - 285., 115., 4., 4.),
+                    );
+                    if let Some((vol, _)) = self.volume {
+                        let n = 230. * vol as f32 / 100.;
+                        let tone = if muted { fg } else { accent };
+                        c = mix(
+                            c,
+                            tone,
+                            rounded(x - 71. - n / 2., y - 285., n / 2., 4., n.min(4.)),
+                        );
+                        c = mix(c, [255., 245., 240.], circle(x - 71. - n, y - 285., 7.));
+                    }
+                }
+            }
             let edge = rounded(x - w / 2., y - h / 2., w / 2., h / 2., (h / 2.).min(28.));
             c = mix(
                 c,
@@ -210,7 +261,7 @@ impl Frame<'_> {
         for (k, p) in buf.iter_mut().enumerate() {
             let x = (k % self.width as usize) as f32 + 0.5;
             let y = (k / self.width as usize) as f32 + 0.5;
-            let a = (rounded(x - w / 2., y - h / 2., w / 2., h / 2., (h / 2.).min(26.))
+            let a = (rounded(x - w / 2., y - h / 2., w / 2., h / 2., (h / 2.).min(28.))
                 .clamp(0., 1.)
                 * 255.)
                 .round() as u32;
@@ -239,6 +290,7 @@ mod tests {
                 height,
                 step,
                 art: None,
+                volume: None,
                 playing: false,
                 active: false,
                 progress: None,

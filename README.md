@@ -29,6 +29,10 @@ The executable is unsigned. Windows may show a publisher warning. You can [revie
 | Click the compact island | Show the track, artist, and playback controls |
 | Click the expanded header | Return to the compact view |
 | Drag the island | Move it out of the way |
+| Right-click → **Control Center** | Open or close the controls below the player |
+| Click the sliders icon beside Next | Switch between music and Control Center |
+| Drag the volume slider or click the speaker | Adjust Windows output volume or toggle mute |
+| Click Wi-Fi, Bluetooth, Display, or battery status | Open the corresponding Windows Settings page |
 | Right-click → **Recenter** | Return it to the top center |
 | Right-click → **Start with Windows** | Toggle launch at sign-in, off by default |
 | Right-click → **Check for updates…** | Check for a newer stable version now |

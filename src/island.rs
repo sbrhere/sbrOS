@@ -1,4 +1,11 @@
-use crate::{hit, media, update, Action};
+use crate::{
+    controls::{self, Control},
+    hit, media, system, update, Action,
+};
+use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
+static PANEL: AtomicBool = AtomicBool::new(false);
+static DRAG: AtomicBool = AtomicBool::new(false);
 use std::{cell::Cell, time::Instant};
 thread_local! {static LAST:Cell<Option<Instant>>=const{Cell::new(None)};}
 use std::{
@@ -29,6 +36,7 @@ const MUTED: u32 = 0xd2cedb;
 pub fn run() {
     unsafe {
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_SYSTEM_AWARE);
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
         let name = w!("SimoIsland.WinOS.1");
         let old = FindWindowW(name, null_mut());
         if !old.is_null() {
@@ -106,8 +114,44 @@ unsafe fn resize(h: HWND, center: bool) {
     );
     InvalidateRect(h, null_mut(), 0);
 }
+unsafe fn animate(h: HWND, open: bool, panel: bool) {
+    OPEN.store(open, Relaxed);
+    PANEL.store(panel, Relaxed);
+    if panel {
+        system::refresh();
+        SetTimer(h, 5, 2000, None);
+    } else {
+        KillTimer(h, 5);
+        if DRAG.swap(false, Relaxed) {
+            ReleaseCapture();
+        }
+    }
+    LAST.with(|t| t.set(Some(Instant::now())));
+    SetTimer(h, 2, 12, None);
+}
 unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match msg {
+        WM_COMMAND if wp == 7 => animate(h, true, !PANEL.load(Relaxed)),
+        WM_TIMER if wp == 5 => {
+            if PANEL.load(Relaxed) && !DRAG.load(Relaxed) {
+                let old = system::snapshot();
+                system::refresh();
+                if old != system::snapshot() {
+                    InvalidateRect(h, null_mut(), 0);
+                }
+            }
+        }
+        WM_MOUSEMOVE if DRAG.load(Relaxed) => {
+            let level = controls::percent(lp as i16 as i32);
+            if system::snapshot().0.is_some_and(|v| v.0 != level) {
+                system::act(h, Control::Level(level));
+                InvalidateRect(h, null_mut(), 0);
+            }
+        }
+        WM_LBUTTONUP if DRAG.swap(false, Relaxed) => {
+            ReleaseCapture();
+        }
+        WM_CAPTURECHANGED => DRAG.store(false, Relaxed),
         update::DONE => update::finish(h, wp, lp != 0),
         WM_TIMER if wp == 4 => {
             SetTimer(h, 4, 3600000, None);
@@ -117,7 +161,13 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
         WM_PAINT => paint(h),
         WM_ERASEBKGND => return 1,
         WM_TIMER if wp == 2 => {
-            let goal = if OPEN.load(Relaxed) { 240 } else { 0 };
+            let goal = if PANEL.load(Relaxed) {
+                440
+            } else if OPEN.load(Relaxed) {
+                240
+            } else {
+                0
+            };
             let old = STEP.load(Relaxed);
             let now = Instant::now();
             let dt = LAST.with(|last| last.replace(Some(now))).map_or(16, |t| {
@@ -128,6 +178,9 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
             resize(h, false);
             if next == goal {
                 KillTimer(h, 2);
+                if goal <= 240 {
+                    system::release();
+                }
                 refresh_timer(h);
             }
         }
@@ -146,16 +199,32 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
         WM_LBUTTONDOWN => {
             let x = lp as i16 as i32;
             let y = (lp >> 16) as i16 as i32;
+            if STEP.load(Relaxed) == 440 && PANEL.load(Relaxed) {
+                if let Some(control) = controls::target(x, y) {
+                    if matches!(control, Control::Level(_)) {
+                        DRAG.store(true, Relaxed);
+                        SetCapture(h);
+                    }
+                    system::act(h, control);
+                    InvalidateRect(h, null_mut(), 0);
+                    return 0;
+                }
+            }
+            if STEP.load(Relaxed) >= 240 && (318..=362).contains(&x) && (103..=147).contains(&y) {
+                animate(h, true, !PANEL.load(Relaxed));
+                return 0;
+            }
             let mut pt = POINT { x, y };
             ClientToScreen(h, &mut pt);
             if DragDetect(h, pt) != 0 {
                 SendMessageW(h, WM_NCLBUTTONDOWN, HTCAPTION as usize, 0);
             } else {
-                match hit(OPEN.load(Relaxed), x, y) {
+                if y >= 156 && STEP.load(Relaxed) > 240 {
+                    return 0;
+                }
+                match hit(STEP.load(Relaxed) >= 240, x, y) {
                     Action::Toggle => {
-                        OPEN.fetch_xor(true, Relaxed);
-                        LAST.with(|t| t.set(Some(Instant::now())));
-                        SetTimer(h, 2, 12, None);
+                        animate(h, !OPEN.load(Relaxed), false);
                     }
 
                     a => {
@@ -168,6 +237,12 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
         }
         WM_RBUTTONUP => {
             let menu = CreatePopupMenu();
+            AppendMenuW(
+                menu,
+                MF_STRING | if PANEL.load(Relaxed) { MF_CHECKED } else { 0 },
+                7,
+                w!("Control Center"),
+            );
             AppendMenuW(menu, MF_STRING, 1, w!("Recenter"));
             AppendMenuW(
                 menu,
@@ -203,7 +278,9 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
                 null_mut(),
             );
             DestroyMenu(menu);
-            if cmd == 3 {
+            if cmd == 7 {
+                animate(h, true, !PANEL.load(Relaxed));
+            } else if cmd == 3 {
                 update::toggle_startup()
             } else if cmd == 4 {
                 update::toggle()
@@ -216,7 +293,7 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
             }
         }
         WM_DESTROY => {
-            for id in 1..=4 {
+            for id in 1..=5 {
                 KillTimer(h, id);
             }
             PostQuitMessage(0);
@@ -227,12 +304,19 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
 }
 const WM_APP_CENTER: u32 = WM_APP + 2;
 unsafe fn label(dc: HDC, s: &str, x: i32, y: i32, width: i32, size: i32, color: u32) {
+    let icon = s.starts_with(|ch: char| ('\u{e000}'..='\u{f8ff}').contains(&ch));
     let font = CreateFontW(
         -size,
         0,
         0,
         0,
-        if size >= 15 { 700 } else { 600 },
+        if icon {
+            400
+        } else if size >= 15 {
+            700
+        } else {
+            600
+        },
         0,
         0,
         0,
@@ -241,7 +325,11 @@ unsafe fn label(dc: HDC, s: &str, x: i32, y: i32, width: i32, size: i32, color: 
         0,
         4,
         0,
-        w!("Segoe UI"),
+        if icon {
+            w!("Segoe MDL2 Assets")
+        } else {
+            w!("Segoe UI")
+        },
     );
     let old = SelectObject(dc, font);
     SetTextColor(dc, color);
@@ -349,7 +437,9 @@ unsafe fn paint(h: HWND) {
                 total,
             )
         });
+    let (volume, battery) = system::snapshot();
     let frame = crate::finish::Frame {
+        volume,
         width: wd,
         height: ht,
         step,
@@ -395,6 +485,30 @@ unsafe fn paint(h: HWND) {
             label(dc, &time(pos), 11, 91, 48, 12, MUTED);
             label(dc, &time(total), wd - 59, 91, 48, 12, MUTED);
         }
+    }
+    if ht > 160 {
+        label(dc, "Control Center", 13, 177, 125, 15, PAPER);
+        label(dc, &battery, 207, 177, 160, 13, MUTED);
+        for (x, glyph, text) in [
+            (72, "\u{e701}", "Wi-Fi"),
+            (192, "\u{e702}", "Bluetooth"),
+            (312, "\u{e706}", "Display"),
+        ] {
+            label(dc, glyph, x - 22, 216, 44, 18, 0xadd0ff);
+            label(dc, text, x - 54, 239, 108, 13, PAPER);
+        }
+        let icon = match volume {
+            None => "\u{e767}",
+            Some((_, true)) => "\u{e74f}",
+            _ => "\u{e995}",
+        };
+        label(dc, icon, 16, 285, 42, 17, PAPER);
+        let value = match volume {
+            None => "N/A".into(),
+            Some((_, true)) => "Muted".into(),
+            Some((level, false)) => format!("{level}%"),
+        };
+        label(dc, &value, 310, 285, 58, 13, PAPER);
     }
     GdiFlush();
     frame.composite(std::slice::from_raw_parts_mut(bits as *mut u32, count));

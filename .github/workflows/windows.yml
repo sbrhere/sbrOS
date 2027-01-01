@@ -20,11 +20,21 @@ jobs:
       - name: Verify Win32 window
         shell: pwsh
         run: |
-          Add-Type -Name Check -Namespace Native -MemberDefinition '[DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string cls, string title);'
+          Add-Type -Name Check -Namespace Native -MemberDefinition '[DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string cls, string title); [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr wp, IntPtr lp); [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, out RECT rect); public struct RECT { public int x,y,w,h; }'
           $p = Start-Process -FilePath .\target\release\simo-island.exe -PassThru
           try {
             Start-Sleep -Seconds 4
             if ($p.HasExited -or [Native.Check]::FindWindow("SimoIsland.WinOS.1", "Simo Island") -eq [IntPtr]::Zero) { throw "No island window" }
+            $hwnd = [Native.Check]::FindWindow("SimoIsland.WinOS.1", "Simo Island")
+            foreach ($height in @(318,160)) {
+              if (![Native.Check]::PostMessage($hwnd,273,7,0)) { throw 'Cannot open menu' }
+              $rect = New-Object 'Native.Check+RECT'
+              for ($i=0; $i -lt 30; $i++) {
+                Start-Sleep -Milliseconds 100
+                if ([Native.Check]::GetClientRect($hwnd,[ref]$rect) -and $rect.h -eq $height) { break }
+              }
+              if ($p.HasExited -or $rect.h -ne $height -or $rect.w -ne 384) { throw "Unexpected panel size $($rect.w) x $($rect.h)" }
+            }
           } finally { if (!$p.HasExited) { $p.Kill(); $p.WaitForExit() } }
       - uses: actions/upload-artifact@v4
         with:

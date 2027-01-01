@@ -1,5 +1,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 #[cfg(any(windows, test))]
+mod controls;
+#[cfg(any(windows, test))]
 mod finish;
 #[cfg(windows)]
 mod island;
@@ -9,6 +11,8 @@ mod media;
 mod net;
 #[cfg(any(windows, test))]
 mod release;
+#[cfg(windows)]
+mod system;
 #[cfg(windows)]
 mod update;
 #[cfg(windows)]
@@ -42,9 +46,11 @@ fn hit(open: bool, x: i32, y: i32) -> Action {
 fn dimensions(step: i32) -> (i32, i32) {
     let t = step.clamp(0, 240) as f32 / 240.;
     let f = t * t * (3. - 2. * t);
+    let panel = (step - 240).clamp(0, 200) as f32 / 200.;
+    let extra = (158. * panel * panel * (3. - 2. * panel)).round() as i32;
     (
         224 + 2 * (80. * f).round() as i32,
-        38 + (122. * f).round() as i32,
+        38 + extra + (122. * f).round() as i32,
     )
 }
 #[cfg(test)]
@@ -68,8 +74,10 @@ mod tests {
     fn sizes() {
         assert_eq!(dimensions(0), (224, 38));
         assert_eq!(dimensions(240), (384, 160));
-        for i in 1..=240 {
+        assert_eq!(dimensions(440), (384, 318));
+        for i in 1..=440 {
             assert!(dimensions(i).0 >= dimensions(i - 1).0);
+            assert!(dimensions(i).1 >= dimensions(i - 1).1);
             assert_eq!(dimensions(i).0 % 2, 0)
         }
     }

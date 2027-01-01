@@ -2,6 +2,14 @@
 
 [Back to the README](../README.md)
 
+## Control Center
+
+Right-click the island and choose **Control Center**. You can also open the player and click the two sliders next to the skip button. Click the sliders again to return to music, or click the header to collapse everything.
+
+The speaker and slider control the default Windows multimedia output, including sound from other apps. A muted output stays muted when the level changes. Click the speaker to unmute. If Windows reports no audio device, the level shows **N/A**. Volume and battery status refresh every two seconds while the panel is open.
+
+The Wi-Fi, Bluetooth, Display and power shortcuts open Windows Settings. Opening a shortcut does not change your connections or brightness. On a desktop without a battery, the panel shows AC power or a settings link.
+
 ## The clock is visible but my music is playing
 
 Try the media controls in Windows. If Windows cannot control the player, Simo Island may not receive its track information either. If several tabs or players are open, start playback in the one you want to control. Windows selects the active session and may keep a paused session available.
