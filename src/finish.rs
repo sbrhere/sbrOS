@@ -76,6 +76,7 @@ pub struct Frame<'a> {
     pub height: i32,
     pub step: i32,
     pub art: Option<&'a [u8]>,
+    pub alert: Option<(i32, bool)>,
     pub mic: bool,
     pub volume: Option<(u8, bool)>,
     pub playing: bool,
@@ -122,7 +123,22 @@ impl Frame<'_> {
             );
             let ax = x - l - side / 2.;
             let ay = y - mid;
-            if ax.abs() <= side / 2. && ay.abs() <= side / 2. {
+            if let Some((level, flag)) = self.alert {
+                let color = if level < 0 && flag {
+                    [91., 245., 135.]
+                } else {
+                    accent
+                };
+                c = mix(c, color, 0.14 * circle(x - 21., y - 19., 14.).clamp(0., 1.));
+                if level >= 0 && !flag {
+                    c = mix(
+                        c,
+                        color,
+                        0.16 * rounded(x - 112., y - 34., (0.80 * level as f32).max(1.), 1.5, 1.5)
+                            .clamp(0., 1.),
+                    );
+                }
+            } else if ax.abs() <= side / 2. && ay.abs() <= side / 2. {
                 let mask = rounded(ax, ay, side / 2., side / 2., side * 0.215);
                 let image = cover_color(art, x - l, y - top, side);
                 c = mix(
@@ -141,7 +157,7 @@ impl Frame<'_> {
                     );
                     c = mix(c, [255., 149., 0.], circle(dx, ay, 5.));
                 }
-            } else if x > w - 46. && ay.abs() < 15. {
+            } else if self.alert.is_none() && x > w - 46. && ay.abs() < 15. {
                 let offset = x - w + if h >= 90. { 41. } else { 35. };
                 let i = (offset / 4.).round() as i32;
                 if (0..6).contains(&i) {
@@ -289,6 +305,18 @@ impl Frame<'_> {
 mod tests {
     use super::*;
     #[test]
+    fn dock_hover_and_transparency() {
+        let mut pixels = vec![0; 360 * 96];
+        dock(&mut pixels, [0; 6], -1);
+        assert_eq!(pixels[0], 0);
+        assert_eq!(pixels[15 * 360 + 40], 0);
+        let idle = pixels[37 * 360 + 40];
+        dock(&mut pixels, [10, 0, 0, 0, 0, 0], 0);
+        assert_ne!(pixels[37 * 360 + 40], idle);
+        assert_ne!(pixels[15 * 360 + 40], 0);
+        assert_eq!(pixels[0], 0);
+    }
+    #[test]
     fn channels() {
         assert_eq!(pack([280., 0., 18.]), 0xff0012);
     }
@@ -302,6 +330,7 @@ mod tests {
                 step,
                 art: None,
                 mic: false,
+                alert: None,
                 volume: None,
                 playing: false,
                 active: false,
@@ -324,5 +353,51 @@ mod tests {
             assert_eq!(p[(height / 2 * width + width / 2) as usize] >> 24, 255);
             assert!(p.iter().any(|v| (1..255).contains(&(v >> 24))));
         }
+    }
+}
+
+pub fn dock(buf: &mut [u32], grow: [i32; 6], focus: i32) {
+    let palette = [
+        [207., 122., 76.],
+        [40., 138., 125.],
+        [163., 87., 132.],
+        [99., 80., 156.],
+        [86., 102., 132.],
+        [211., 85., 67.],
+    ];
+    for (i, p) in buf.iter_mut().enumerate() {
+        let x = (i % 360) as f32 + 0.5;
+        let y = (i / 360) as f32 + 0.5;
+        let slot = (((x - 12.) / 56.).floor() as i32).clamp(0, 5) as usize;
+        let n = grow[slot] as f32;
+        let edge = rounded(x - 180., y - 62., 180., 34., 23.);
+        let tile = rounded(
+            x - 40. - 56. * slot as f32,
+            y - 62. + n / 2.,
+            21. + n / 2.,
+            21. + n / 2.,
+            12. + n / 4.,
+        );
+        let hint = if focus >= 0 {
+            rounded(
+                x - (focus as f32 * 56. + 40.).clamp(60., 300.),
+                y - 12.,
+                58.,
+                11.,
+                10.,
+            )
+        } else {
+            -1.
+        };
+        let a = edge.max(tile).max(hint).clamp(0., 1.);
+        let base = mix([21., 18., 26.], [63., 39., 46.], 1. - x / 360.);
+        let rim = mix(base, [245.; 3], 0.18 * (1.5 - edge).clamp(0., 1.));
+        let color = mix(
+            rim,
+            mix(palette[slot], [255.; 3], 0.3 * (80. - y) / 50.),
+            tile,
+        );
+        let color = mix(color, [29., 24., 34.], hint);
+        *p = pack(color.map(|v| v * a)) | (((a * 255.).round() as u32) << 24);
     }
 }

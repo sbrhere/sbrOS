@@ -35,6 +35,12 @@ jobs:
               }
               if ($p.HasExited -or $rect.h -ne $height -or $rect.w -ne 384) { throw "Unexpected panel size $($rect.w) x $($rect.h)" }
             }
+            foreach ($open in @($true, $false)) {
+              if (![Native.Check]::PostMessage($hwnd,273,8,0)) { throw 'Dock command failed' }
+              Start-Sleep -Milliseconds 500
+              $dock = [Native.Check]::FindWindow("windOS.Launcher", "windOS Dock")
+              if ($p.HasExited -or (($dock -ne [IntPtr]::Zero) -ne $open)) { throw 'Dock visibility mismatch' }
+            }
           } finally { if (!$p.HasExited) { $p.Kill(); $p.WaitForExit() } }
       - name: Compare idle Windows memory against 0.4.0
         id: memory

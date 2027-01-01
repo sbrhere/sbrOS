@@ -137,7 +137,7 @@ fn listen(hwnd: usize, tx: Sender<Event>, rx: mpsc::Receiver<Event>) -> Result<(
                 t.timeline = timeline;
             }
             unsafe {
-                PostMessageW(hwnd as _, UPDATE, 0, 0);
+                PostMessageW(hwnd as _, UPDATE, 1, 0);
             }
             continue;
         }

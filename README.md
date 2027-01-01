@@ -32,7 +32,9 @@ An orange dot and **Mic in use** replace the status meter when Windows reports a
 | --- | --- |
 | Click the compact island | Show the track, artist, and playback controls |
 | Click the expanded header | Return to the compact view |
-| Drag the island | Move it out of the way |
+| Drag the island | Remember its position on the primary display |
+| Right-click → **Quick Dock** | Show or hide six shortcuts above the taskbar |
+| Right-click → **Volume and power alerts** | Toggle brief alerts for volume, mute and charger changes |
 | Right-click → **Control Center** | Open or close the controls below the player |
 | Click the sliders icon beside Next | Switch between music and Control Center |
 | Drag the volume slider or click the speaker | Adjust Windows output volume or toggle mute |
@@ -41,6 +43,8 @@ An orange dot and **Mic in use** replace the status meter when Windows reports a
 | Right-click → **Start with Windows** | Toggle launch at sign-in, off by default |
 | Right-click → **Check for updates…** | Check for a newer stable version now |
 | Right-click → **Exit** | Close the app |
+
+The island and dock automatically hide when the foreground window fills the island’s monitor. The dock is off by default. Enable it to open Files, Downloads, Notepad, Calculator, Settings or Control Center.
 
 The preview uses sample track information. Artwork, playback time, and skip controls depend on your player. The progress bar is read-only. When no media session is available, the island shows the clock.
 

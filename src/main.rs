@@ -1,6 +1,8 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 #[cfg(any(windows, test))]
 mod controls;
+#[cfg(windows)]
+mod desktop;
 #[cfg(any(windows, test))]
 mod finish;
 #[cfg(windows)]

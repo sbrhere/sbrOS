@@ -33,7 +33,7 @@ fn endpoint() -> Result<IAudioEndpointVolume> {
         device.Activate(CLSCTX_ALL, None)
     }
 }
-fn battery() -> String {
+pub fn battery() -> String {
     let mut info: SYSTEM_POWER_STATUS = unsafe { std::mem::zeroed() };
     if unsafe { GetSystemPowerStatus(&mut info) } == 0 {
         return "Power settings".into();
@@ -113,4 +113,65 @@ pub fn act(hwnd: HWND, c: Control) {
             );
         }
     }
+}
+
+use windows::core::implement;
+use windows::Win32::Media::Audio::{
+    Endpoints::{IAudioEndpointVolumeCallback, IAudioEndpointVolumeCallback_Impl},
+    AUDIO_VOLUME_NOTIFICATION_DATA,
+};
+pub const VOLUME: u32 = WM_APP + 22;
+#[implement(IAudioEndpointVolumeCallback)]
+struct Listener(usize);
+impl IAudioEndpointVolumeCallback_Impl for Listener_Impl {
+    fn OnNotify(&self, p: *mut AUDIO_VOLUME_NOTIFICATION_DATA) -> Result<()> {
+        unsafe {
+            if let Some(data) = p.as_ref() {
+                PostMessageW(
+                    self.0 as _,
+                    VOLUME,
+                    (data.fMasterVolume.clamp(0., 1.) * 100.).round() as usize,
+                    data.bMuted.as_bool() as isize,
+                );
+            }
+        }
+        Ok(())
+    }
+}
+struct Watch(IAudioEndpointVolume, IAudioEndpointVolumeCallback);
+impl Drop for Watch {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = self.0.UnregisterControlChangeNotify(&self.1);
+        }
+    }
+}
+thread_local! {static WATCH:RefCell<Option<Watch>>=const{RefCell::new(None)};}
+pub fn listen(h: HWND) {
+    let next = endpoint().ok().and_then(|ep| {
+        let cb: IAudioEndpointVolumeCallback = Listener(h as usize).into();
+        unsafe {
+            ep.RegisterControlChangeNotify(&cb).ok()?;
+        }
+        Some(Watch(ep, cb))
+    });
+    WATCH.set(next);
+}
+pub fn plugged() -> Option<bool> {
+    let mut info: SYSTEM_POWER_STATUS = unsafe { std::mem::zeroed() };
+    if unsafe { GetSystemPowerStatus(&mut info) } == 0 {
+        return None;
+    }
+    match info.ACLineStatus {
+        0 => Some(false),
+        1 => Some(true),
+        _ => None,
+    }
+}
+
+pub fn stop() {
+    WATCH.set(None);
+}
+pub fn level_changed(value: u8, muted: bool) {
+    STATE.with_borrow_mut(|s| s.volume = Some((value, muted)));
 }

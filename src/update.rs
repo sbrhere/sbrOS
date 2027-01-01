@@ -18,7 +18,7 @@ pub const DONE: u32 = WM_APP + 5;
 static COMMIT: AtomicBool = AtomicBool::new(false);
 static BUSY: AtomicBool = AtomicBool::new(false);
 static PENDING: Mutex<Option<(release::Asset, Vec<u8>, bool)>> = Mutex::new(None);
-fn settings() -> Option<PathBuf> {
+pub fn settings() -> Option<PathBuf> {
     let d = PathBuf::from(env::var_os("LOCALAPPDATA")?).join("windOS");
     fs::create_dir_all(&d).ok()?;
     Some(d)

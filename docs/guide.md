@@ -2,6 +2,14 @@
 
 [Back to the README](../README.md)
 
+## Quick Dock and alerts
+
+Right-click the island and select **Quick Dock** to show six shortcuts. Hover to enlarge a shortcut and see its name. Right-click the dock itself to close it. Windows keeps its normal taskbar. The dock preference and the island's dragged location are saved locally. Choose **Recenter** to forget the custom position.
+
+**Volume and power alerts** are enabled by default. While the island is compact, changing the output volume or connecting the charger briefly replaces the title. The microphone indicator takes priority. The volume listener is attached to the default multimedia output. If you change output devices and stop seeing alerts, toggle the alerts off and on.
+
+The island checks once per second whether the foreground window fills its monitor. It hides both overlays during fullscreen playback, including the microphone indicator. Use Windows' privacy indicators when fullscreen. Borderless windows, remote desktops and multi-monitor setups may behave differently.
+
 ## Control Center
 
 Right-click the island and choose **Control Center**. You can also open the player and click the two sliders next to the skip button. Click the sliders again to return to music, or click the header to collapse everything.

@@ -1,9 +1,23 @@
+use crate::desktop;
 use crate::{
     controls::{self, Control},
     hit, media, system, update, Action,
 };
 use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
+thread_local! {
+ static TOAST:Cell<Option<(i32,bool)>>=const{Cell::new(None)};
+ static AC:Cell<Option<bool>>=const{Cell::new(None)};
+}
+static QUIET: AtomicBool = AtomicBool::new(false);
+unsafe fn toast(h: HWND, level: i32, flag: bool) {
+    if desktop::hidden() || QUIET.load(Relaxed) || OPEN.load(Relaxed) || MIC.load(Relaxed) {
+        return;
+    }
+    TOAST.set(Some((level, flag)));
+    SetTimer(h, 7, 1800, None);
+    InvalidateRect(h, null_mut(), 0);
+}
 static MIC: AtomicBool = AtomicBool::new(false);
 static PANEL: AtomicBool = AtomicBool::new(false);
 static DRAG: AtomicBool = AtomicBool::new(false);
@@ -72,7 +86,18 @@ pub fn run() {
         if h.is_null() {
             return;
         }
-        resize(h, true);
+        desktop::load_anchor();
+        resize(h, false);
+        QUIET.store(desktop::pref("quiet"), Relaxed);
+        AC.set(system::plugged());
+        if !QUIET.load(Relaxed) {
+            system::listen(h);
+        }
+        if desktop::pref("dock") {
+            desktop::toggle(h);
+        }
+        desktop::sync(h);
+        SetTimer(h, 6, 1000, None);
         SetTimer(h, 4, 10000, None);
         crate::mic::start(h as usize);
         let _ = BUS.set(media::start(h as usize));
@@ -93,18 +118,17 @@ pub fn run() {
 }
 unsafe fn resize(h: HWND, center: bool) {
     let (width, height) = crate::dimensions(STEP.load(Relaxed));
-    let mut r = zeroed();
-    GetWindowRect(h, &mut r);
+
     let mut area: RECT = zeroed();
     SystemParametersInfoW(SPI_GETWORKAREA, 0, &mut area as *mut _ as _, 0);
-    let (x, y) = if center {
-        ((area.left + area.right - width) / 2, area.top + 8)
+    let default = ((area.left + area.right) / 2, area.top + 8);
+    let (cx, top) = if center {
+        default
     } else {
-        (
-            ((r.left + r.right - width) / 2).clamp(area.left, (area.right - width).max(area.left)),
-            r.top.clamp(area.top, (area.bottom - height).max(area.top)),
-        )
+        desktop::anchor().unwrap_or(default)
     };
+    let x = (cx - width / 2).clamp(area.left, (area.right - width).max(area.left));
+    let y = top.clamp(area.top, (area.bottom - height).max(area.top));
     SetWindowPos(
         h,
         HWND_TOPMOST,
@@ -112,11 +136,12 @@ unsafe fn resize(h: HWND, center: bool) {
         y,
         width,
         height,
-        SWP_SHOWWINDOW | SWP_NOACTIVATE,
+        SWP_NOACTIVATE | if desktop::hidden() { 0 } else { SWP_SHOWWINDOW },
     );
     InvalidateRect(h, null_mut(), 0);
 }
 unsafe fn animate(h: HWND, open: bool, panel: bool) {
+    TOAST.set(None);
     OPEN.store(open, Relaxed);
     PANEL.store(panel, Relaxed);
     if panel {
@@ -133,12 +158,71 @@ unsafe fn animate(h: HWND, open: bool, panel: bool) {
 }
 unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match msg {
+        WM_EXITSIZEMOVE => {
+            let mut rect = zeroed();
+            if GetWindowRect(h, &mut rect) != 0 {
+                desktop::remember(Some(((rect.left + rect.right) / 2, rect.top)));
+                resize(h, false);
+            }
+        }
+        WM_COMMAND if wp == 8 => {
+            desktop::toggle(h);
+            desktop::save("dock", desktop::enabled());
+        }
+        WM_DISPLAYCHANGE => {
+            desktop::position();
+            resize(h, false);
+        }
+        WM_TIMER if wp == 6 => {
+            let was = desktop::hidden();
+            desktop::sync(h);
+            if desktop::hidden() != was {
+                if desktop::hidden() {
+                    KillTimer(h, 3);
+                    KillTimer(h, 5);
+                } else {
+                    if PANEL.load(Relaxed) {
+                        system::refresh();
+                        SetTimer(h, 5, 2000, None);
+                    }
+                    refresh_timer(h);
+                    InvalidateRect(h, null_mut(), 0);
+                }
+            }
+        }
+        WM_TIMER if wp == 7 => {
+            KillTimer(h, 7);
+            TOAST.set(None);
+            InvalidateRect(h, null_mut(), 0);
+        }
+        system::VOLUME => {
+            if PANEL.load(Relaxed) {
+                system::level_changed(wp.min(100) as u8, lp != 0);
+                InvalidateRect(h, null_mut(), 0);
+            } else {
+                toast(h, wp.min(100) as i32, lp != 0);
+            }
+        }
         crate::mic::STATUS => {
+            if wp != 0 {
+                TOAST.set(None);
+            }
             if MIC.swap(wp != 0, Relaxed) != (wp != 0) {
                 InvalidateRect(h, null_mut(), 0);
             }
         }
         WM_DEVICECHANGE | WM_POWERBROADCAST => {
+            if msg == WM_POWERBROADCAST {
+                let power = system::plugged();
+                if AC.replace(power) != power {
+                    if let Some(v) = power {
+                        toast(h, -1, v);
+                    }
+                }
+            }
+            if !QUIET.load(Relaxed) {
+                system::listen(h);
+            }
             crate::mic::refresh();
             return DefWindowProcW(h, msg, wp, lp);
         }
@@ -168,7 +252,10 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
             SetTimer(h, 4, 3600000, None);
             update::request(h, false);
         }
-        WM_APP_CENTER => resize(h, true),
+        WM_APP_CENTER => {
+            desktop::remember(None);
+            resize(h, true)
+        }
         WM_PAINT => paint(h),
         WM_ERASEBKGND => return 1,
         WM_TIMER if wp == 2 => {
@@ -195,6 +282,7 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
                 refresh_timer(h);
             }
         }
+        media::UPDATE if wp == 1 && !OPEN.load(Relaxed) => return 0,
         WM_TIMER if wp == 3 => {
             InvalidateRect(h, null_mut(), 0);
         }
@@ -254,6 +342,18 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
                 7,
                 w!("Control Center"),
             );
+            AppendMenuW(
+                menu,
+                MF_STRING | if desktop::enabled() { MF_CHECKED } else { 0 },
+                8,
+                w!("Quick Dock"),
+            );
+            AppendMenuW(
+                menu,
+                MF_STRING | if !QUIET.load(Relaxed) { MF_CHECKED } else { 0 },
+                9,
+                w!("Volume and power alerts"),
+            );
             AppendMenuW(menu, MF_STRING, 1, w!("Recenter"));
             AppendMenuW(
                 menu,
@@ -289,7 +389,17 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
                 null_mut(),
             );
             DestroyMenu(menu);
-            if cmd == 7 {
+            if cmd == 8 {
+                SendMessageW(h, WM_COMMAND, 8, 0);
+            } else if cmd == 9 {
+                let on = QUIET.fetch_xor(true, Relaxed);
+                desktop::save("quiet", !on);
+                if on {
+                    system::listen(h)
+                } else {
+                    system::stop();
+                }
+            } else if cmd == 7 {
                 animate(h, true, !PANEL.load(Relaxed));
             } else if cmd == 3 {
                 update::toggle_startup()
@@ -298,13 +408,15 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
             } else if cmd == 5 {
                 update::request(h, true)
             } else if cmd == 1 {
+                desktop::remember(None);
                 resize(h, true)
             } else if cmd == 2 {
                 DestroyWindow(h);
             }
         }
         WM_DESTROY => {
-            for id in 1..=5 {
+            system::stop();
+            for id in 1..=7 {
                 KillTimer(h, id);
             }
             PostQuitMessage(0);
@@ -314,7 +426,7 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
     0
 }
 const WM_APP_CENTER: u32 = WM_APP + 2;
-unsafe fn label(dc: HDC, s: &str, x: i32, y: i32, width: i32, size: i32, color: u32) {
+pub(crate) unsafe fn label(dc: HDC, s: &str, x: i32, y: i32, width: i32, size: i32, color: u32) {
     let icon = s.starts_with(|ch: char| ('\u{e000}'..='\u{f8ff}').contains(&ch));
     let font = CreateFontW(
         -size,
@@ -452,6 +564,7 @@ unsafe fn paint(h: HWND) {
     let mic = MIC.load(Relaxed);
     let frame = crate::finish::Frame {
         mic,
+        alert: TOAST.get().filter(|_| !mic && ht == 38),
         volume,
         width: wd,
         height: ht,
@@ -463,7 +576,31 @@ unsafe fn paint(h: HWND) {
     };
     let count = (wd * ht) as usize;
     frame.draw(std::slice::from_raw_parts_mut(bits as *mut u32, count));
-    if !big {
+    if let Some((level, flag)) = TOAST.get().filter(|_| !mic && ht == 38) {
+        let icon = match (level, flag) {
+            (-1, true) => "\u{e945}",
+            (-1, false) => "\u{e83f}",
+            (_, true) => "\u{e74f}",
+            _ => "\u{e995}",
+        };
+        let text = if level < 0 {
+            system::battery()
+        } else if flag {
+            "Muted".to_string()
+        } else {
+            format!("Volume   {level}%")
+        };
+        label(
+            dc,
+            icon,
+            5,
+            19,
+            32,
+            16,
+            if level < 0 && flag { 0xa1ef78 } else { PAPER },
+        );
+        label(dc, &text, 37, 19, 177, 14, PAPER);
+    } else if !big {
         label(
             dc,
             if mic { "Mic in use" } else { title },
@@ -552,7 +689,8 @@ unsafe fn paint(h: HWND) {
 }
 
 unsafe fn refresh_timer(h: HWND) {
-    let ticking = OPEN.load(Relaxed)
+    let ticking = !desktop::hidden()
+        && OPEN.load(Relaxed)
         && media::NOW
             .lock()
             .unwrap()
