@@ -1,0 +1,10 @@
+name: Feature request
+description: Suggest a change to Simo Island.
+body:
+  - type: textarea
+    id: use
+    attributes:
+      label: What would you like to do?
+      description: Describe the problem and how the change would help.
+    validations:
+      required: true

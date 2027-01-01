@@ -1,47 +1,62 @@
-# windOS · Simo Island
+![Simo Island for Windows. Expanded playback controls with sample track information.](docs/hero.png)
 
-An experimental Rust + Win32 media island for Windows 10 (1809+) and Windows 11 x64. A small dark pill with warm amber accents, drawn with GDI. No WebView or taskbar replacement.
+<p align="center">
+  <a href="https://github.com/sbrhere/windOS/releases/latest/download/simo-island.exe"><img height="38" alt="Download for Windows x64" src="https://img.shields.io/badge/Download_for_Windows_x64-FFB396?style=for-the-badge&amp;labelColor=FFB396"></a>
+</p>
 
-## 0.3 · Daily updates
+<p align="center">
+  <a href="https://github.com/sbrhere/windOS/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/sbrhere/windOS?color=99516b&amp;label=release"></a>
+  <a href="https://github.com/sbrhere/windOS/actions/workflows/windows.yml"><img alt="Windows build" src="https://github.com/sbrhere/windOS/actions/workflows/windows.yml/badge.svg"></a>
+  <a href="https://github.com/sbrhere/windOS/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/sbrhere/windOS/total?color=805378"></a>
+</p>
 
-Close earlier builds with right-click → Exit. Place the new EXE in its own writable local folder and keep its location stable. Right-click for Recenter, Start with Windows (off by default, uses the user's Run key), Automatic updates (on by default), Check for updates, version and Exit. The app uses Windows' current user account. No administrator rights are needed.
+# Simo Island
 
-The first automatic check runs after 10 seconds. After a successful check the next is due in 24 hours. Failed checks retry hourly while running. Preferences and the last successful check live under %LOCALAPPDATA%\\windOS. The app contacts GitHub via WinHTTP. It checks the project's numeric repository and owner IDs and requires a newer stable version released by github-actions[bot]. It matches the exact executable name, size and GitHub's SHA-256 digest before installing. This trusts the GitHub project and Actions pipeline. There is no independent publisher signature.
+Play, pause, and skip tracks without switching away from your work. Simo Island is a small, always-on-top music player for **Windows 10 (1809 or later) and Windows 11, x64**. It runs as a single portable executable and leaves your taskbar in place.
 
-Updates restart the app in place, retaining a versioned previous EXE. If the replacement fails to start, the updater attempts to restore the previous file. For manual recovery, exit, keep the failed copy separately and restore the previous EXE under the original file name. Turn off automatic updates before retrying a known bad version.
+## Get started
 
-### Maintainers
+1. [Download simo-island.exe](https://github.com/sbrhere/windOS/releases/latest/download/simo-island.exe) and save it in a folder you can write to, such as `Documents\Simo Island`. If an older copy is running, right-click it and choose **Exit** first.
+2. Run the file. The island appears at the top of your screen. No installer, admin access, or Rust setup is required.
+3. Start playback in a player or browser that shares media controls with Windows. Click the island to expand it.
 
-Only change STABLE when shipping. Set Cargo.toml and STABLE to the same new numeric version and update Cargo.lock. A push to main with STABLE changed in its final commit triggers publication after Windows tests, release build and window smoke test. Normal edits only build. Do not reuse version tags.
+The executable is unsigned. Windows may show a publisher warning. You can [review the latest release](https://github.com/sbrhere/windOS/releases/latest) or [build from source](#build-from-source).
 
-## 0.2.1 · Visual polish
+## Controls
 
-Per-pixel rounded edges, smoother media controls and a warm dusk illustration when the player provides no cover. The tint adapts to album artwork. The raster tests cover channel clamping and transparency across all 13 sizes. Windows text and composition require an on-device check.
+| Action | Result |
+| --- | --- |
+| Click the compact island | Show the track, artist, and playback controls |
+| Click the expanded header | Return to the compact view |
+| Drag the island | Move it out of the way |
+| Right-click → **Recenter** | Return it to the top center |
+| Right-click → **Start with Windows** | Toggle launch at sign-in, off by default |
+| Right-click → **Check for updates…** | Check for a newer stable version now |
+| Right-click → **Exit** | Close the app |
 
-## 0.2 · Now Playing
+The preview uses sample track information. Artwork, playback time, and skip controls depend on your player. The progress bar is read-only. When no media session is available, the island shows the clock.
 
-Exit the previous version via right-click → Exit before launching this build. Compact cover and title expand into a 384 × 160 panel. Playback artwork and elapsed / total time depend on what the active Windows player shares. The progress strip is read-only. The meter is a status icon. Click the header to collapse.
+## Updates and privacy
 
-## التجربة
+Automatic updates are on by default. After a successful check, the app waits at least 24 hours before checking again. Turn them off from the right-click menu. An update restarts the app and keeps the previous executable in the same folder.
 
-شغّل **simo-island.exe**. كيبقى فوق النوافذ. ملي ما كاينش مشغّل متوافق كيبان الوقت. شغّل الموسيقى وكليك على الجزيرة باش يبان اسم الفنان وأزرار التحكم. جرّها بالماوس باش تحرّكها. كليك يمين واختار **Recenter** باش ترجع للوسط أو **Exit** باش تسدّها.
+Playback information comes from Windows. The updater contacts GitHub for release metadata and downloads. [Read about verification, recovery, and removal](docs/guide.md).
 
 ## Build from source
 
-Install [Rust stable](https://rustup.rs/) with MSVC and the Visual Studio C++ Build Tools including the Windows SDK. In PowerShell from the project root:
+Install [Rust stable](https://rustup.rs/) with the MSVC toolchain and Visual Studio Build Tools with **Desktop development with C++** and a Windows SDK. Run these commands in PowerShell.
 
 ```powershell
+git clone https://github.com/sbrhere/windOS.git
+cd windOS
 cargo test --locked
 cargo run --release --locked
 ```
 
-The portable executable is `target\release\simo-island.exe`. Build tools are not needed to run a compiled copy.
+The executable is at `target\release\simo-island.exe`. The app uses Rust, Win32, and Windows media sessions. [Development and release notes](docs/development.md)
 
-## Windows smoke test
+## Feedback
 
-1. Launch without media. Check the clock. Click to expand, drag, recenter via right-click.
-2. Start playback in a Windows media session. Verify track and artist, pause, resume and skip. Some players do not support all commands.
-3. Switch players and close them. Windows may retain a paused session. Check the clock returns once the session is gone.
-4. Check CPU and memory in Task Manager at idle and during playback for a minute each. Right-click → Exit and confirm the process closes.
+[Report a bug](https://github.com/sbrhere/windOS/issues/new?template=bug.yml) · [Suggest a feature](https://github.com/sbrhere/windOS/issues/new?template=feature.yml) · [Browse releases](https://github.com/sbrhere/windOS/releases)
 
-Media updates come from Windows session events on a worker thread. The clock ticks once per minute. The UI thread waits for messages. Tests cover rendering, controls and update validation. Hardware performance, DPI scaling and player compatibility need testing. This preview has no fullscreen detection, dock, widgets or quick panel yet.
+Built by [sbrhere](https://github.com/sbrhere).
