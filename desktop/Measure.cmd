@@ -1,0 +1,6 @@
+@echo off
+setlocal
+cd /d "%~dp0"
+echo Sampling WacOS processes for 30 seconds. Leave the desktop idle.
+powershell.exe -NoProfile -Command "$ErrorActionPreference='Stop'; $start=Get-Date; $rows=1..11 | ForEach-Object { $p=@(Get-Process -Name 'WacOS*','DialogoMac*' -ErrorAction SilentlyContinue); if(!$p.Count){throw 'Start WacOS first.'}; $curr=@{}; $sec=0; foreach($a in $p){$curr[$a.Id]=$a.CPU; if($prev -and $prev.ContainsKey($a.Id)){$sec+=[math]::Max(0,($a.CPU-$prev[$a.Id]))}}; $now=Get-Date; if($prev){[pscustomobject]@{Seconds=[math]::Round(($now-$start).TotalSeconds,1);PrivateMB=[math]::Round(($p | Measure-Object PrivateMemorySize64 -Sum).Sum/1MB,1);CPUPercent=[math]::Round(100*$sec/($now-$last).TotalSeconds/[Environment]::ProcessorCount,2);Processes=($p.Name -join ', ')}}; $last=$now; $prev=$curr; if($_ -lt 11){Start-Sleep -Seconds 3} }; $rows | Format-Table -AutoSize; $file='WacOS-'+(Get-Date -Format yyyyMMdd-HHmmss)+'.csv'; $rows | Export-Csv -NoTypeInformation -Path $file; Write-Host ('Average private memory: {0:N1} MiB' -f ($rows | Measure-Object PrivateMB -Average).Average); Write-Host ('Average CPU: {0:N2} percent' -f ($rows | Measure-Object CPUPercent -Average).Average); Write-Host Saved $file"
+pause
