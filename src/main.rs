@@ -1,3 +1,4 @@
+#![allow(non_snake_case)]
 #![cfg_attr(windows, windows_subsystem = "windows")]
 #[cfg(windows)]
 mod desktop;
@@ -10,5 +11,5 @@ fn main() {
 }
 #[cfg(not(windows))]
 fn main() {
-    eprintln!("windOS requires Windows 10 or 11.")
+    eprintln!("sbrOS requires Windows 10 or 11.")
 }

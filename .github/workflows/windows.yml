@@ -1,4 +1,4 @@
-name: windOS Windows x64
+name: sbrOS Windows x64
 on: [push, workflow_dispatch]
 permissions:
   contents: read
@@ -17,12 +17,12 @@ jobs:
         shell: pwsh
         run: |
           Add-Type -Name Win -Namespace Desktop -MemberDefinition '[DllImport("user32.dll",CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string c,string t); [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h,uint m,IntPtr w,IntPtr l); [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);'
-          $p = Start-Process .\target\release\windos.exe -PassThru
+          $p = Start-Process .\target\release\sbrOS.exe -PassThru
           try {
             Start-Sleep -Seconds 3
-            $bar = [Desktop.Win]::FindWindow("windOS.Desktop.1","windOS")
-            $dock = [Desktop.Win]::FindWindow("windOS.Desktop.1","windOS Dock")
-            $panel = [Desktop.Win]::FindWindow("windOS.Desktop.1","windOS Controls")
+            $bar = [Desktop.Win]::FindWindow("sbrOS.Desktop.1","sbrOS")
+            $dock = [Desktop.Win]::FindWindow("sbrOS.Desktop.1","sbrOS Dock")
+            $panel = [Desktop.Win]::FindWindow("sbrOS.Desktop.1","sbrOS Controls")
             if ($p.HasExited -or ![Desktop.Win]::IsWindowVisible($bar) -or ![Desktop.Win]::IsWindowVisible($dock) -or !$panel.ToInt64()) {throw "Window startup failed"}
             [Desktop.Win]::PostMessage($bar,786,1,0)
             Start-Sleep -Milliseconds 500
@@ -32,5 +32,5 @@ jobs:
           } finally {if (!$p.HasExited) {$p.Kill()}}
       - uses: actions/upload-artifact@v4
         with:
-          name: windOS-x64
-          path: target/release/windos.exe
+          name: sbrOS-x64
+          path: target/release/sbrOS.exe

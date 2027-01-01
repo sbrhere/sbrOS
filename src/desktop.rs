@@ -116,7 +116,7 @@ impl Canvas {
         }
         match k {
             BAR => {
-                for (i, s) in ["windOS", "Files", "Settings", "Controls"]
+                for (i, s) in ["sbrOS", "Files", "Settings", "Controls"]
                     .iter()
                     .enumerate()
                 {
@@ -207,7 +207,7 @@ impl Canvas {
                     GOLD,
                     600,
                 );
-                self.label(boxes[12], "Quit windOS", 13, DIM, 500);
+                self.label(boxes[12], "Quit sbrOS", 13, DIM, 500);
             }
         }
     }
@@ -355,7 +355,7 @@ unsafe fn open(target: &str) {
         MessageBoxW(
             ws[BAR],
             wide(&format!("Windows couldn't open {target}.")).as_ptr(),
-            w!("windOS"),
+            w!("sbrOS"),
             MB_OK | MB_ICONINFORMATION,
         );
     }
@@ -382,7 +382,7 @@ unsafe fn menu(hwnd: HWND) {
         (3, "Keep Dock on top", PIN.get()),
         (4, "Translucent tint", GLASS.get()),
         (5, "Project on GitHub", false),
-        (6, "Quit windOS", false),
+        (6, "Quit sbrOS", false),
     ] {
         if id == 5 {
             AppendMenuW(m, MF_SEPARATOR, 0, null());
@@ -568,8 +568,8 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
 pub unsafe fn run() {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     SCALE.set(GetDpiForSystem() as i32);
-    let class = w!("windOS.Desktop.1");
-    if !FindWindowW(class, w!("windOS")).is_null() {
+    let class = w!("sbrOS.Desktop.1");
+    if !FindWindowW(class, w!("sbrOS")).is_null() {
         return;
     }
     let instance = GetModuleHandleW(null());
@@ -582,10 +582,7 @@ pub unsafe fn run() {
         return;
     }
     let mut ws = [null_mut(); 3];
-    for (i, title) in ["windOS", "windOS Dock", "windOS Controls"]
-        .iter()
-        .enumerate()
-    {
+    for (i, title) in ["sbrOS", "sbrOS Dock", "sbrOS Controls"].iter().enumerate() {
         ws[i] = CreateWindowExW(
             WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_LAYERED,
             class,
@@ -658,7 +655,7 @@ unsafe fn now() -> SYSTEMTIME {
 fn prefs() -> Option<std::path::PathBuf> {
     Some(
         std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA")?)
-            .join("windOS")
+            .join("sbrOS")
             .join("desktop.prefs"),
     )
 }
