@@ -1,27 +1,27 @@
 # windOS · Simo Island
 
-A small Windows desktop companion. The first feature is an always-on-top media island for players that share their playback session with Windows. It leaves Explorer, the taskbar and startup settings untouched.
+An experimental Rust + Win32 media island for Windows 10 (1809+) and Windows 11 x64. A small dark pill with warm amber accents, drawn with GDI. No WebView, network access, startup registration or taskbar replacement.
 
-## تشغيل النسخة الأولى
+## التجربة
 
-على Windows 11 x64، حمّل المشروع من **Code → Download ZIP** وفك الضغط. إلا عندك [‎.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) شغّل **Run.cmd**. تقدر حتى تفتح المجلد فـ VS Code وتكتب `dotnet run` فالتيرمينال.
+شغّل **simo-island.exe**. كيبقى فوق النوافذ. ملي ما كاينش مشغّل متوافق كيبان الوقت. شغّل الموسيقى وكليك على الجزيرة باش يبان اسم الفنان وأزرار التحكم. جرّها بالماوس باش تحرّكها. كليك يمين واختار **Recenter** باش ترجع للوسط أو **Exit** باش تسدّها.
 
-شغّل أغنية في مشغل كيعرض معلوماتها لويندوز. كليك على الجزيرة باش تفتح التحكم، أو جرّها من العنوان. كليك يمين كيعطيك التوسيط والخروج. إلا ما كانش مشغل متوافق غادي تبان الساعة.
+## Build from source
 
-## Build on Windows
+Install [Rust stable](https://rustup.rs/) with MSVC and the Visual Studio C++ Build Tools including the Windows SDK. In PowerShell from the project root:
 
 ```powershell
-dotnet build -c Release
-dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o out
+cargo test --locked
+cargo run --release --locked
 ```
 
-Run `out\SimoIsland.exe`. The SDK is only needed to build. No administrator access is needed to run the app.
+The portable executable is `target\release\simo-island.exe`. Build tools are not needed to run a compiled copy.
 
-## Smoke test
+## Windows smoke test
 
-- Start without a player. Check the clock, expand and collapse, drag and recenter.
-- Start a supported player. Verify title, artist, artwork and playback. Some players do not expose skip commands or artwork.
-- Change tracks, switch the active player and close it. Check for stale artwork and verify the clock returns when no session remains.
-- Right-click → Exit. Confirm the process closes. Measure idle CPU and memory in Task Manager after a minute.
+1. Launch without media. Check the clock. Click to expand, drag, recenter via right-click.
+2. Start playback in a Windows media session. Verify track and artist, pause, resume and skip. Some players do not support all commands.
+3. Switch players and close them. Windows may retain a paused session. Check the clock returns once the session is gone.
+4. Check CPU and memory in Task Manager at idle and during playback for a minute each. Right-click → Exit and confirm the process closes.
 
-The island reacts to Windows media events. The clock updates once a minute. No browser, network service or continuous rendering loop. Performance on physical hardware is unmeasured. The dock, Quick Panel and widgets are future work.
+Media updates come from Windows session events on a worker thread. The clock ticks once per minute. The UI thread waits for messages. Unit tests cover button hit areas only. Hardware performance, DPI scaling and player compatibility need testing. This preview has no album art, animated transitions, fullscreen detection, dock, widgets or quick panel yet.
