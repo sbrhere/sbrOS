@@ -33,6 +33,14 @@ jobs:
             if ((Get-FileHash $backup).Hash -ne $before) { throw 'Incorrect previous copy' }
             $running = Get-Process -Name simo-island | Where-Object Path -eq $exe
             if (!$running -or $running.Id -eq $p.Id) { throw 'Missing restarted app' }
+            $marker = Join-Path $dir "windOS\checked"
+            if (!(Test-Path $marker)) { throw 'Missing check marker' }
+            Remove-Item -LiteralPath $marker
+            for ($i=0; $i -lt 50; $i++) {
+              Start-Sleep -Seconds 1
+              if (Test-Path $marker) { break }
+            }
+            if ($running.HasExited -or !(Test-Path $marker)) { throw 'New version could not verify latest release' }
             Write-Output "Verified $($r.tag_name), backup and new PID $($running.Id)"
           } finally {
             Get-ChildItem $dir -Recurse

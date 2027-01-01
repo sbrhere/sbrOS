@@ -22,6 +22,15 @@ Play, pause, and skip tracks without switching away from your work. Simo Island 
 
 The executable is unsigned. Windows may show a publisher warning. You can [review the latest release](https://github.com/sbrhere/windOS/releases/latest) or [build from source](#build-from-source).
 
+<details>
+<summary>Preview the Control Center, Quick Dock, and microphone and charging indicators</summary>
+
+![Simo Island interface preview with sample battery, playback and microphone states](docs/preview.png)
+
+Illustrative layout with sample data. Windows supplies the actual text and icons.
+
+</details>
+
 ## Microphone indicator
 
 An orange dot and **Mic in use** replace the status meter when Windows reports an active audio capture session. Simo Island listens for session state changes. It does not open an audio input stream, save audio or identify the app. Calls and other capture devices may also trigger it. It cannot confirm that a recording was saved. Some drivers or exclusive sessions may not report their state.
