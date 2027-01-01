@@ -2,7 +2,7 @@
 
 A dark desktop bar, animated launcher and compact Control Center for Windows x64. Written in Rust with Win32. No web runtime, widgets, assistant or background service.
 
-**Developer preview · 0.1.0** · [Windows builds](https://github.com/sbrhere/windOS/actions/workflows/windows.yml) · [Source ZIP](https://github.com/sbrhere/windOS/archive/refs/heads/main.zip)
+**Developer preview · 0.1.0** · [Windows builds](https://github.com/sbrhere/sbrOS/actions/workflows/windows.yml) · [Source ZIP](https://github.com/sbrhere/sbrOS/archive/refs/heads/main.zip)
 
 ## Run
 

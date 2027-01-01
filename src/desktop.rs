@@ -420,7 +420,7 @@ unsafe fn menu(hwnd: HWND) {
             save();
             tint()
         }
-        5 => open("https://github.com/sbrhere/windOS"),
+        5 => open("https://github.com/sbrhere/sbrOS"),
         6 => {
             PostQuitMessage(0);
         }
