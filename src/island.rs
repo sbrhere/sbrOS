@@ -21,10 +21,8 @@ use windows_sys::{
 static STEP: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
 static OPEN: AtomicBool = AtomicBool::new(false);
 static BUS: OnceLock<Sender<media::Event>> = OnceLock::new();
-const INK: u32 = 0x100e0e;
 const PAPER: u32 = 0xeef5fa;
-const ACCENT: u32 = 0xabceff;
-const MUTED: u32 = 0xb2adab;
+const MUTED: u32 = 0xc5c3cf;
 
 pub fn run() {
     unsafe {
@@ -47,7 +45,7 @@ pub fn run() {
             return;
         }
         let h = CreateWindowExW(
-            WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+            WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
             name,
             w!("Simo Island"),
             WS_POPUP,
@@ -103,10 +101,6 @@ unsafe fn resize(h: HWND, center: bool) {
         height,
         SWP_SHOWWINDOW | SWP_NOACTIVATE,
     );
-    let region = CreateRoundRectRgn(0, 0, width + 1, height + 1, height.min(52), height.min(52));
-    if SetWindowRgn(h, region, 1) == 0 {
-        DeleteObject(region);
-    }
     InvalidateRect(h, null_mut(), 0);
 }
 unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
@@ -206,7 +200,7 @@ unsafe fn label(dc: HDC, s: &str, x: i32, y: i32, width: i32, size: i32, color: 
         1,
         0,
         0,
-        5,
+        4,
         0,
         w!("Segoe UI"),
     );
@@ -247,43 +241,38 @@ unsafe fn label(dc: HDC, s: &str, x: i32, y: i32, width: i32, size: i32, color: 
     SelectObject(dc, old);
     DeleteObject(font);
 }
-unsafe fn pill(dc: HDC, x: i32, y: i32, width: i32, height: i32, color: u32) {
-    SetDCBrushColor(dc, color);
-    RoundRect(dc, x, y, x + width, y + height, height, height);
-}
 unsafe fn paint(h: HWND) {
     let mut ps = zeroed();
     let out = BeginPaint(h, &mut ps);
     let mut rect = zeroed();
     GetClientRect(h, &mut rect);
     let (wd, ht) = (rect.right, rect.bottom);
-    let dc = CreateCompatibleDC(out);
-    let bmp = CreateCompatibleBitmap(out, wd, ht);
-    let prev = SelectObject(dc, bmp);
-    SelectObject(dc, GetStockObject(NULL_PEN));
-    SelectObject(dc, GetStockObject(DC_BRUSH));
-    SetBkMode(dc, TRANSPARENT as i32);
-    SetDCBrushColor(dc, INK);
-    Rectangle(dc, 0, 0, wd + 1, ht + 1);
 
-    let now = media::NOW.lock().unwrap();
-    // A quiet wash sampled from the cover, strongest at the left edge.
-    if let Some(p) = now.as_ref().and_then(|v| v.cover.as_ref()) {
-        let mut rgb = [0u32; 3];
-        for pixel in p.chunks_exact(4).step_by(32) {
-            for i in 0..3 {
-                rgb[i] += pixel[2 - i] as u32;
-            }
-        }
-        for x in 0..wd / 2 {
-            let mut shade = INK;
-            for (i, c) in rgb.iter().enumerate() {
-                shade += (c * (wd - 2 * x) as u32 / (288 * wd as u32 * 6)) << (8 * i);
-            }
-            SetDCBrushColor(dc, shade);
-            Rectangle(dc, x, 0, x + 2, ht + 1);
-        }
+    if wd <= 0 || ht <= 0 || wd > 4096 || ht > 4096 {
+        EndPaint(h, &ps);
+        return;
     }
+    let dc = CreateCompatibleDC(out);
+    let mut info: BITMAPINFO = zeroed();
+    info.bmiHeader = BITMAPINFOHEADER {
+        biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+        biWidth: wd,
+        biHeight: -ht,
+        biPlanes: 1,
+        biBitCount: 32,
+        ..zeroed()
+    };
+    let mut bits = null_mut();
+    let bmp = CreateDIBSection(out, &info, DIB_RGB_COLORS, &mut bits, null_mut(), 0);
+    if dc.is_null() || bmp.is_null() || bits.is_null() {
+        DeleteDC(dc);
+        DeleteObject(bmp);
+        EndPaint(h, &ps);
+        return;
+    }
+    let prev = SelectObject(dc, bmp);
+    SetBkMode(dc, TRANSPARENT as i32);
+    let now = media::NOW.lock().unwrap();
     let mut time = zeroed();
     GetLocalTime(&mut time);
     let clock = format!("{:02}:{:02}", time.wHour, time.wMinute);
@@ -301,63 +290,37 @@ unsafe fn paint(h: HWND) {
     };
 
     let step = STEP.load(Relaxed);
-    let cx = wd / 2;
+
     let big = ht >= 106;
     let side = 24 + step * 3;
     let left = 7 + step;
     let top = 7 + step * 2 / 3;
-    let radius = side / 3;
-    let clip = CreateRoundRectRgn(left, top, left + side + 1, top + side + 1, radius, radius);
-    SelectClipRgn(dc, clip);
-    if let Some(pixels) = now.as_ref().and_then(|v| v.cover.as_ref()) {
-        let mut info: BITMAPINFO = zeroed();
-        info.bmiHeader = BITMAPINFOHEADER {
-            biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
-            biWidth: 96,
-            biHeight: -96,
-            biPlanes: 1,
-            biBitCount: 32,
-            ..zeroed()
-        };
-        SetStretchBltMode(dc, HALFTONE);
-        SetBrushOrgEx(dc, 0, 0, null_mut());
-        StretchDIBits(
-            dc,
-            left,
-            top,
-            side,
-            side,
-            0,
-            0,
-            96,
-            96,
-            pixels.as_ptr() as _,
-            &info,
-            DIB_RGB_COLORS,
-            SRCCOPY,
-        );
-    } else {
-        for j in 0..side {
-            let v = (side - j) as u32;
-            SetDCBrushColor(dc, 0x25151c + v * 0x010204);
-            Rectangle(dc, left, top + j, left + side + 1, top + j + 2);
-        }
-        label(dc, "♫", left, top + side / 2, side, side / 2 + 4, PAPER);
-    }
-    SelectClipRgn(dc, null_mut());
-    DeleteObject(clip);
     let mid = top + side / 2;
-    for (i, n) in [6, 12, 19, 10, 15, 7].iter().enumerate() {
-        let len = if playing { *n } else { 4 };
-        pill(
-            dc,
-            wd - 35 - i32::from(big) * 6 + i as i32 * 4,
-            mid - len / 2,
-            3,
-            len,
-            if playing { ACCENT } else { MUTED },
-        );
-    }
+    let timeline = now
+        .as_ref()
+        .and_then(|v| v.timeline)
+        .map(|(pos, total, stamp)| {
+            (
+                (pos + if playing {
+                    stamp.elapsed().as_secs()
+                } else {
+                    0
+                })
+                .min(total),
+                total,
+            )
+        });
+    let frame = crate::finish::Frame {
+        width: wd,
+        height: ht,
+        step,
+        art: now.as_ref().and_then(|v| v.cover.as_deref()),
+        playing,
+        active: now.is_some(),
+        progress: timeline.map(|(pos, total)| pos as f32 / total as f32),
+    };
+    let count = (wd * ht) as usize;
+    frame.draw(std::slice::from_raw_parts_mut(bits as *mut u32, count));
     if !big {
         label(
             dc,
@@ -388,77 +351,34 @@ unsafe fn paint(h: HWND) {
             13,
             MUTED,
         );
-        let timeline = now.as_ref().and_then(|v| v.timeline);
-        if let Some((position, total, stamp)) = timeline {
-            let pos = (position
-                + if playing {
-                    stamp.elapsed().as_secs()
-                } else {
-                    0
-                })
-            .min(total);
+        if let Some((pos, total)) = timeline {
             let time = |t: u64| format!("{}:{:02}", t / 60, t % 60);
             label(dc, &time(pos), 11, 91, 48, 12, MUTED);
             label(dc, &time(total), wd - 59, 91, 48, 12, MUTED);
-            pill(dc, 63, 89, wd - 126, 5, 0x3d3939);
-            let fill = ((wd - 126) as u64 * pos / total) as i32;
-            if fill > 0 {
-                pill(dc, 63, 89, fill, 5, PAPER);
-            }
-        } else {
-            pill(dc, 20, 90, wd - 40, 2, 0x302d2d);
-        }
-        let color = if now.is_some() { PAPER } else { 0x666263 };
-        let y = 125;
-        for (x, d) in [(cx - 62, -1), (cx + 62, 1)] {
-            SetDCBrushColor(dc, color);
-            for off in [-5, 5] {
-                let a = x + off;
-                Polygon(
-                    dc,
-                    [
-                        POINT { x: a + 6 * d, y },
-                        POINT {
-                            x: a - 5 * d,
-                            y: y - 7,
-                        },
-                        POINT {
-                            x: a - 5 * d,
-                            y: y + 7,
-                        },
-                    ]
-                    .as_ptr(),
-                    3,
-                );
-            }
-        }
-        pill(dc, cx - 21, y - 21, 43, 43, color);
-        if playing {
-            for x in [cx - 6, cx + 2] {
-                pill(dc, x, y - 8, 6, 17, INK);
-            }
-        } else {
-            SetDCBrushColor(dc, INK);
-            Polygon(
-                dc,
-                [
-                    POINT {
-                        x: cx - 5,
-                        y: y - 9,
-                    },
-                    POINT {
-                        x: cx - 5,
-                        y: y + 9,
-                    },
-                    POINT { x: cx + 10, y },
-                ]
-                .as_ptr(),
-                3,
-            );
         }
     }
+    GdiFlush();
+    frame.composite(std::slice::from_raw_parts_mut(bits as *mut u32, count));
     drop(now);
-    BitBlt(out, 0, 0, wd, ht, dc, 0, 0, SRCCOPY);
+    let blend = BLENDFUNCTION {
+        BlendOp: 0,
+        BlendFlags: 0,
+        SourceConstantAlpha: 255,
+        AlphaFormat: 1,
+    };
+    let size = SIZE { cx: wd, cy: ht };
+    let origin = POINT { x: 0, y: 0 };
+    UpdateLayeredWindow(
+        h,
+        null_mut(),
+        null_mut(),
+        &size,
+        dc,
+        &origin,
+        0,
+        &blend,
+        ULW_ALPHA,
+    );
     SelectObject(dc, prev);
     DeleteObject(bmp);
     DeleteDC(dc);

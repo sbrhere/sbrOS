@@ -2,6 +2,10 @@
 
 An experimental Rust + Win32 media island for Windows 10 (1809+) and Windows 11 x64. A small dark pill with warm amber accents, drawn with GDI. No WebView, network access, startup registration or taskbar replacement.
 
+## 0.2.1 · Visual polish
+
+Per-pixel rounded edges, smoother media controls and a warm dusk illustration when the player provides no cover. The tint adapts to album artwork. The raster tests cover channel clamping and transparency across all 13 sizes. Windows text and composition require an on-device check.
+
 ## 0.2 · Now Playing
 
 Exit the previous version via right-click → Exit before launching this build. Compact cover and title expand into a 384 × 160 panel. Playback artwork and elapsed / total time depend on what the active Windows player shares. The progress strip is read-only. The meter is a status icon. Click the header to collapse.
