@@ -4,6 +4,7 @@ use crate::{
 };
 use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
+static MIC: AtomicBool = AtomicBool::new(false);
 static PANEL: AtomicBool = AtomicBool::new(false);
 static DRAG: AtomicBool = AtomicBool::new(false);
 use std::{cell::Cell, time::Instant};
@@ -73,6 +74,7 @@ pub fn run() {
         }
         resize(h, true);
         SetTimer(h, 4, 10000, None);
+        crate::mic::start(h as usize);
         let _ = BUS.set(media::start(h as usize));
         let mut t = zeroed();
         GetLocalTime(&mut t);
@@ -131,6 +133,15 @@ unsafe fn animate(h: HWND, open: bool, panel: bool) {
 }
 unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match msg {
+        crate::mic::STATUS => {
+            if MIC.swap(wp != 0, Relaxed) != (wp != 0) {
+                InvalidateRect(h, null_mut(), 0);
+            }
+        }
+        WM_DEVICECHANGE | WM_POWERBROADCAST => {
+            crate::mic::refresh();
+            return DefWindowProcW(h, msg, wp, lp);
+        }
         WM_COMMAND if wp == 7 => animate(h, true, !PANEL.load(Relaxed)),
         WM_TIMER if wp == 5 => {
             if PANEL.load(Relaxed) && !DRAG.load(Relaxed) {
@@ -438,7 +449,9 @@ unsafe fn paint(h: HWND) {
             )
         });
     let (volume, battery) = system::snapshot();
+    let mic = MIC.load(Relaxed);
     let frame = crate::finish::Frame {
+        mic,
         volume,
         width: wd,
         height: ht,
@@ -453,7 +466,7 @@ unsafe fn paint(h: HWND) {
     if !big {
         label(
             dc,
-            title,
+            if mic { "Mic in use" } else { title },
             left + side + 5,
             mid,
             wd - left - side - 46,
@@ -473,12 +486,12 @@ unsafe fn paint(h: HWND) {
         );
         label(
             dc,
-            subtitle,
+            if mic { "Mic in use" } else { subtitle },
             88,
             mid + if long { 20 } else { 11 },
             wd - 142,
             14,
-            MUTED,
+            if mic { 0x66aaff } else { MUTED },
         );
         if let Some((pos, total)) = timeline {
             let time = |t: u64| format!("{}:{:02}", t / 60, t % 60);

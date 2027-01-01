@@ -76,6 +76,7 @@ pub struct Frame<'a> {
     pub height: i32,
     pub step: i32,
     pub art: Option<&'a [u8]>,
+    pub mic: bool,
     pub volume: Option<(u8, bool)>,
     pub playing: bool,
     pub active: bool,
@@ -130,7 +131,17 @@ impl Frame<'_> {
                     mask,
                 );
             }
-            if x > w - 46. && ay.abs() < 15. {
+            if self.mic {
+                let dx = x - w + if h >= 90. { 30. } else { 24. };
+                if dx.abs() < 16. && ay.abs() < 16. {
+                    c = mix(
+                        c,
+                        [255., 121., 21.],
+                        0.23 * (1. - (dx * dx + ay * ay) / 196.).clamp(0., 1.),
+                    );
+                    c = mix(c, [255., 149., 0.], circle(dx, ay, 5.));
+                }
+            } else if x > w - 46. && ay.abs() < 15. {
                 let offset = x - w + if h >= 90. { 41. } else { 35. };
                 let i = (offset / 4.).round() as i32;
                 if (0..6).contains(&i) {
@@ -290,6 +301,7 @@ mod tests {
                 height,
                 step,
                 art: None,
+                mic: false,
                 volume: None,
                 playing: false,
                 active: false,
@@ -299,6 +311,16 @@ mod tests {
             f.draw(&mut p);
             f.composite(&mut p);
             assert_eq!(p[0], 0);
+            if step == 0 || step == 12 {
+                let x = if step == 0 { 200 } else { 354 };
+                let y = if step == 0 { 19 } else { 45 };
+                let index = (y * width + x) as usize;
+                assert_ne!(p[index] & 0xffffff, 0xff9500);
+                Frame { mic: true, ..f }.draw(&mut p);
+                assert_eq!(p[index], 0xff9500);
+                f.draw(&mut p);
+                f.composite(&mut p);
+            }
             assert_eq!(p[(height / 2 * width + width / 2) as usize] >> 24, 255);
             assert!(p.iter().any(|v| (1..255).contains(&(v >> 24))));
         }

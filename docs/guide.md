@@ -14,6 +14,14 @@ The Wi-Fi, Bluetooth, Display and power shortcuts open Windows Settings. Opening
 
 Try the media controls in Windows. If Windows cannot control the player, Simo Island may not receive its track information either. If several tabs or players are open, start playback in the one you want to control. Windows selects the active session and may keep a paused session available.
 
+## Check microphone activity
+
+Start a voice message in a browser and grant that browser access to the microphone. An orange dot and **Mic in use** should appear. They disappear once all capture sessions stop. A muted call can still keep a session open. Use Windows privacy settings if you need to identify the app. The island only reads session status.
+
+## If a check fails
+
+Use **Check for updates** to see the stage and the Windows or HTTP error code. Version 0.5 retries transient failures once and can request the same asset through the release API if the direct link is unavailable. Identity, size and digest checks still apply. If an older version cannot update, exit it and replace the executable with the latest release from this repository. Keep the same path and name if startup is enabled.
+
 ## Check a download
 
 Open the [latest release](https://github.com/sbrhere/windOS/releases/latest). In PowerShell, run the following command from the folder containing the EXE.

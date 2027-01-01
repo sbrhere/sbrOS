@@ -85,24 +85,56 @@ fn notice(s: &str) {
         );
     }
 }
-fn check() -> Result<Option<(release::Asset, Vec<u8>)>, ()> {
+static FAILURE: Mutex<String> = Mutex::new(String::new());
+fn check() -> Result<Option<(release::Asset, Vec<u8>)>, String> {
+    let meta = fetch(true, "/repos/sbrhere/windOS", 128 * 1024)
+        .map_err(|e| format!("Repository check · {}", e.reason()))?;
     let repo: serde_json::Value =
-        serde_json::from_slice(&fetch(true, "/repos/sbrhere/windOS", 128 * 1024)?)
-            .map_err(|_| ())?;
+        serde_json::from_slice(&meta).map_err(|_| "Repository check · invalid JSON")?;
     if repo["id"] != 1520026886 || repo["owner"]["id"] != 165356500 {
-        return Err(());
+        return Err("Repository identity mismatch".into());
     }
-    let raw = fetch(true, "/repos/sbrhere/windOS/releases/latest", 512 * 1024)?;
-    let Some(asset) = release::parse(&raw, env!("CARGO_PKG_VERSION"))? else {
+    let raw = fetch(true, "/repos/sbrhere/windOS/releases/latest", 512 * 1024)
+        .map_err(|e| format!("Latest release · {}", e.reason()))?;
+    let Some(asset) = release::parse(&raw, env!("CARGO_PKG_VERSION"))
+        .map_err(|_| "Invalid release identity, version or asset metadata")?
+    else {
         return Ok(None);
     };
     let path = format!(
         "/sbrhere/windOS/releases/download/{}/simo-island.exe",
         asset.tag
     );
-    let data = fetch(false, &path, asset.size)?;
+    let data = match fetch(false, &path, asset.size) {
+        Ok(data) => data,
+        Err(first) => {
+            let reason = format!("Download {} · {}", asset.tag, first.reason());
+            if matches!(
+                first,
+                crate::net::Error::TooBig
+                    | crate::net::Error::Status(401 | 403 | 429)
+                    | crate::net::Error::Windows(12175)
+            ) {
+                return Err(reason);
+            }
+            let id = asset.id.ok_or_else(|| reason.clone())?;
+            fetch(
+                true,
+                &format!("/repos/sbrhere/windOS/releases/assets/{id}"),
+                asset.size,
+            )
+            .map_err(|e| format!("{reason}. GitHub API · {}", e.reason()))?
+        }
+    };
+    if data.len() != asset.size {
+        return Err(format!(
+            "Incomplete download · {} of {} bytes",
+            data.len(),
+            asset.size
+        ));
+    }
     if !asset.valid(&data) {
-        return Err(());
+        return Err("Downloaded executable failed its SHA-256 or file format check".into());
     }
     Ok(Some((asset, data)))
 }
@@ -142,7 +174,10 @@ pub fn request(hwnd: HWND, manual: bool) {
                 2
             }
             Ok(None) => 0,
-            Err(_) => 1,
+            Err(error) => {
+                *FAILURE.lock().unwrap() = error;
+                1
+            }
         };
         unsafe {
             PostMessageW(h as _, DONE, status, manual as isize);
@@ -161,11 +196,12 @@ pub fn finish(h: HWND, status: usize, manual: bool) {
             PENDING.lock().unwrap().take();
         }
     } else if manual {
-        notice(if status == 0 {
-            concat!("Up to date · v", env!("CARGO_PKG_VERSION"))
+        if status == 0 {
+            notice(concat!("Up to date · v", env!("CARGO_PKG_VERSION")))
         } else {
-            "Could not verify a stable release. Your current version is unchanged."
-        });
+            let reason = FAILURE.lock().unwrap().clone();
+            notice(&format!("{reason}\n\nYour current version is unchanged.\nManual download: github.com/sbrhere/windOS/releases/latest"));
+        }
     }
 }
 // After the UI closes, keep the previous executable until the new one starts.

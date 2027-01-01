@@ -8,6 +8,8 @@ mod island;
 #[cfg(windows)]
 mod media;
 #[cfg(windows)]
+mod mic;
+#[cfg(windows)]
 mod net;
 #[cfg(any(windows, test))]
 mod release;

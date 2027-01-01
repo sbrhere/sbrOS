@@ -21,6 +21,7 @@ fn version(s: &str) -> Option<[u32; 3]> {
 #[derive(Debug)]
 pub struct Asset {
     pub tag: String,
+    pub id: Option<u64>,
     pub size: usize,
     pub digest: String,
 }
@@ -57,6 +58,7 @@ pub fn parse(raw: &[u8], current: &str) -> Result<Option<Asset>, ()> {
     }
     Ok(Some(Asset {
         tag: tag.into(),
+        id: asset["id"].as_u64(),
         size: size as usize,
         digest: hash.into(),
     }))

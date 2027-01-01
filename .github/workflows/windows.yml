@@ -36,6 +36,36 @@ jobs:
               if ($p.HasExited -or $rect.h -ne $height -or $rect.w -ne 384) { throw "Unexpected panel size $($rect.w) x $($rect.h)" }
             }
           } finally { if (!$p.HasExited) { $p.Kill(); $p.WaitForExit() } }
+      - name: Compare idle Windows memory against 0.4.0
+        id: memory
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $old = Join-Path $env:RUNNER_TEMP "previous.exe"
+          Invoke-WebRequest 'https://github.com/sbrhere/windOS/releases/download/v0.4.0/simo-island.exe' -OutFile $old
+          if ((Get-FileHash $old).Hash -ine '06a148fbf32c8e41825e80818b8b4aa7b571c5007fb4d410b2f786d1cc31c636') { throw 'Unexpected baseline' }
+          function Measure-Island($file) {
+            $proc = Start-Process -FilePath $file -PassThru
+            try {
+              Start-Sleep -Seconds 4
+              $proc.Refresh()
+              if ($proc.HasExited) { throw 'Not running' }
+              return @([int]($proc.WorkingSet64 / 1KB), [int]($proc.PrivateMemorySize64 / 1KB))
+            } finally { if (!$proc.HasExited) { $proc.Kill(); $proc.WaitForExit() } }
+          }
+          $new = (Resolve-Path .\target\release\simo-island.exe).Path
+          $a = Measure-Island $old
+          $b = Measure-Island $new
+          $metrics = "KiB-working-$($a[0])-$($b[0])-private-$($a[1])-$($b[1])"
+          Write-Output $metrics
+          "result=$metrics" >> $env:GITHUB_OUTPUT
+          $metrics | Set-Content memory.txt
+      - uses: actions/upload-artifact@v4
+        if: steps.memory.outputs.result != ''
+        with:
+          name: ${{ steps.memory.outputs.result }}
+          path: memory.txt
+          retention-days: 3
       - uses: actions/upload-artifact@v4
         with:
           name: SimoIsland
